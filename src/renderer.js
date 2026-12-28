@@ -404,10 +404,16 @@ function startDictation() {
   recognition.onend = () => {
     state.recognition = null;
     $('micButton').classList.remove('recording');
+    if (state.voiceActive) window.abuHumaid.controlVoice('resume').catch(() => {});
     $('promptInput').focus();
   };
   try { recognition.start(); }
-  catch { state.recognition = null; $('micButton').classList.remove('recording'); toast('تعذر تشغيل المايك.'); }
+  catch {
+    state.recognition = null;
+    $('micButton').classList.remove('recording');
+    if (state.voiceActive) window.abuHumaid.controlVoice('resume').catch(() => {});
+    toast('تعذر تشغيل المايك.');
+  }
 }
 
 function autoGrowInput() {
