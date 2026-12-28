@@ -655,7 +655,7 @@ app.whenReady().then(() => {
     if (next.model.baseUrl && !isLoopbackUrl(next.model.baseUrl)) {
       throw new Error('عنوان النموذج يجب أن يكون محلياً على هذا الجهاز (127.0.0.1 أو localhost).');
     }
-    next.vision.baseUrl = String(next.vision.baseUrl || '').trim().replace(/\\/+$/, '');
+    next.vision.baseUrl = String(next.vision.baseUrl || '').trim().replace(/\/+$/, '');
     next.vision.name = String(next.vision.name || '').trim().slice(0, 100);
     if (next.vision.baseUrl && !isLoopbackUrl(next.vision.baseUrl)) {
       throw new Error('عنوان نموذج الرؤية يجب أن يكون محلياً على هذا الجهاز (127.0.0.1 أو localhost).');
