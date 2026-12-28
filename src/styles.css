@@ -471,3 +471,48 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .screen-sources-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .watch-preview-wrap video { max-height: 300px; }
 }
+
+
+/* Generic in-app updater */
+.update-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.update-actions > span {
+  color: #9ca79b;
+  font-size: 9px;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.update-button {
+  border: 1px solid #49564a;
+  border-radius: 8px;
+  padding: 7px 9px;
+  background: #202a22;
+  color: #c2d0bc;
+  font-size: 9px;
+  white-space: nowrap;
+}
+.update-button:hover { background: #2b382d; }
+.update-button:disabled { opacity: .6; cursor: wait; }
+.update-settings { gap: 9px; }
+.update-settings input {
+  width: 100%;
+  border: 1px solid #393f49;
+  border-radius: 8px;
+  background: #111318;
+  color: #eef0f4;
+  outline: 0;
+  padding: 9px 10px;
+  font: inherit;
+  font-size: 11px;
+}
+.update-settings input:focus { border-color: #71856b; }
+@media (max-width: 760px) {
+  .update-actions > span { display: none; }
+  .update-button { padding: 6px 7px; font-size: 9px; }
+}

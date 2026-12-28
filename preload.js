@@ -19,9 +19,18 @@ contextBridge.exposeInMainWorld('abuHumaid', {
   getCursorPosition: () => ipcRenderer.invoke('screen:get-cursor'),
   transcribeAudio: (wavBytes) => ipcRenderer.invoke('audio:transcribe', wavBytes),
   sendToModel: (payload) => ipcRenderer.invoke('model:chat', payload),
+  checkForUpdates: () => ipcRenderer.invoke('updates:check'),
+  downloadUpdate: () => ipcRenderer.invoke('updates:download'),
+  installUpdate: () => ipcRenderer.invoke('updates:install'),
   startVoice: () => ipcRenderer.invoke('voice:start'),
   stopVoice: () => ipcRenderer.invoke('voice:stop'),
   controlVoice: (command) => ipcRenderer.invoke('voice:control', command),
+  onUpdateEvent: (callback) => {
+    if (typeof callback !== 'function') throw new TypeError('Update event callback must be a function.');
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('updates:event', listener);
+    return () => ipcRenderer.removeListener('updates:event', listener);
+  },
   onModelEvent: (callback) => {
     if (typeof callback !== 'function') throw new TypeError('Model event callback must be a function.');
     const listener = (_event, payload) => callback(payload);

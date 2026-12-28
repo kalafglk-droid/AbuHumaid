@@ -17,6 +17,8 @@ const state = {
   memorySuggestions: [],
   editingMemoryId: null,
   appearanceDraft: null,
+  updateUnsubscribe: null,
+  update: { available: false, downloaded: false, checking: false },
   seeHear: {
     active: false,
     displayStream: null,
@@ -202,6 +204,90 @@ function buildModelMessages(thread) {
 }
 
 
+
+
+function handleUpdateEvent(payload) {
+  if (!payload || typeof payload !== 'object') return;
+  const button = $('updateButton');
+  const label = $('updateStatus');
+  if (payload.event === 'checking') {
+    state.update.checking = true;
+    button.disabled = true;
+    button.textContent = 'جارٍ التحقق...';
+    label.textContent = payload.message || 'أتحقق من وجود تحديث...';
+  } else if (payload.event === 'available') {
+    state.update.checking = false;
+    state.update.available = true;
+    state.update.downloaded = false;
+    state.update.version = payload.version || null;
+    button.disabled = false;
+    button.textContent = 'تنزيل ' + (payload.version || 'التحديث');
+    label.textContent = payload.message || 'يتوفر تحديث جديد.';
+  } else if (payload.event === 'not-available') {
+    state.update.checking = false;
+    state.update.available = false;
+    state.update.downloaded = false;
+    button.disabled = false;
+    button.textContent = 'تحقق من التحديثات';
+    label.textContent = payload.message || 'أنت تستخدم أحدث إصدار.';
+  } else if (payload.event === 'progress') {
+    state.update.checking = false;
+    button.disabled = true;
+    button.textContent = 'تنزيل ' + Math.floor(payload.percent || 0) + '%';
+    label.textContent = payload.message || 'جارٍ تنزيل التحديث...';
+  } else if (payload.event === 'downloaded') {
+    state.update.checking = false;
+    state.update.available = true;
+    state.update.downloaded = true;
+    button.disabled = false;
+    button.textContent = 'تثبيت وإعادة التشغيل';
+    label.textContent = payload.message || 'اكتمل تنزيل التحديث.';
+  } else if (payload.event === 'error') {
+    state.update.checking = false;
+    button.disabled = false;
+    button.textContent = state.update.available
+      ? (state.update.downloaded ? 'تثبيت وإعادة التشغيل' : 'إعادة محاولة التنزيل')
+      : 'إعادة المحاولة';
+    label.textContent = payload.message || 'تعذر تنفيذ عملية التحديث.';
+  }
+}
+
+async function handleUpdateButton() {
+  const button = $('updateButton');
+  button.disabled = true;
+  try {
+    if (state.update.downloaded) {
+      await window.abuHumaid.installUpdate();
+      return;
+    }
+    if (state.update.available) {
+      button.textContent = 'جارٍ بدء التنزيل...';
+      await window.abuHumaid.downloadUpdate();
+      return;
+    }
+    button.textContent = 'جارٍ التحقق...';
+    const result = await window.abuHumaid.checkForUpdates();
+    if (!result.configured) {
+      $('updateStatus').textContent = 'أضف رابط خادم التحديث المستقل من الإعدادات أولاً.';
+      toast('التحديثات تحتاج رابط استضافة HTTPS مستقلاً. لا يوجد رابط مضبوط حالياً.');
+      button.textContent = 'تحقق من التحديثات';
+      button.disabled = false;
+      return;
+    }
+    if (!result.available) {
+      state.update.checking = false;
+      state.update.available = false;
+      button.textContent = 'تحقق من التحديثات';
+      button.disabled = false;
+      $('updateStatus').textContent = 'أنت تستخدم أحدث إصدار.';
+    }
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = 'إعادة المحاولة';
+    $('updateStatus').textContent = error.message;
+    toast('تعذر التحقق من التحديثات: ' + error.message);
+  }
+}
 
 function handleModelEvent(payload) {
   if (!payload || typeof payload !== 'object') return;
@@ -564,6 +650,7 @@ function openSettings() {
   $('modelNameInput').value = state.settings.model.name;
   $('visionUrlInput').value = state.settings.vision?.baseUrl || '';
   $('visionNameInput').value = state.settings.vision?.name || '';
+  $('updateServerUrlInput').value = state.settings.updates?.serverUrl || '';
   $('performanceModeInput').value = state.settings.performance?.mode || 'balanced';
   $('wakeWordInput').checked = Boolean(state.settings.speech.wakeWordEnabled);
   $('speakRepliesInput').checked = Boolean(state.settings.speech.speakReplies);
@@ -585,6 +672,7 @@ async function saveSettings() {
         baseUrl: $('visionUrlInput').value.trim(),
         name: $('visionNameInput').value.trim()
       },
+      updates: { serverUrl: $('updateServerUrlInput').value.trim() },
       performance: { mode: $('performanceModeInput').value },
       appearance: state.appearanceDraft || appearanceDefaults(),
       speech: {
@@ -1335,6 +1423,8 @@ async function initialize() {
     renderAll();
     if (state.voiceUnsubscribe) state.voiceUnsubscribe();
     state.voiceUnsubscribe = window.abuHumaid.onVoiceEvent(handleVoiceEvent);
+    if (state.updateUnsubscribe) state.updateUnsubscribe();
+    state.updateUnsubscribe = window.abuHumaid.onUpdateEvent(handleUpdateEvent);
     if (state.modelUnsubscribe) state.modelUnsubscribe();
     state.modelUnsubscribe = window.abuHumaid.onModelEvent(handleModelEvent);
     updateVoiceUi('الاستماع متوقف');
@@ -1395,6 +1485,7 @@ $('promptInput').addEventListener('keydown', (event) => {
 $('messages').addEventListener('mouseup', () => setTimeout(handleSelection, 0));
 
 $('watchButton').addEventListener('click', openWatchModal);
+$('updateButton').addEventListener('click', handleUpdateButton);
 $('refreshScreenSourcesButton').addEventListener('click', loadScreenSources);
 $('closeWatchButton').addEventListener('click', async () => {
   await stopSeeHear();

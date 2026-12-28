@@ -8,6 +8,7 @@ const { spawn, execFile } = require('node:child_process');
 const { createHash, randomUUID } = require('node:crypto');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
+const { NsisUpdater } = require('electron-updater');
 
 let mainWindow;
 let dataDirectory;
@@ -16,6 +17,103 @@ let modelProcess = null;
 let modelProcessError = null;
 let selectedDisplaySourceId = null;
 let cachedDisplaySourceIds = new Set();
+let updateManager = null;
+let updateServerUrl = '';
+let updateAvailable = false;
+let updateDownloaded = false;
+
+function normalizeUpdateServerUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error('رابط خادم التحديث غير صالح.');
+  }
+  const host = parsed.hostname.toLowerCase();
+  const githubHost = host === 'github.com' || host.endsWith('.github.com') ||
+    host === 'githubusercontent.com' || host.endsWith('.githubusercontent.com') ||
+    host === 'github.io' || host.endsWith('.github.io') || host === 'api.github.com';
+  if (githubHost) throw new Error('خادم التحديث يجب أن يكون مستقلاً عن GitHub.');
+  const localHost = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+  if (parsed.protocol !== 'https:' && !(localHost && parsed.protocol === 'http:')) {
+    throw new Error('رابط خادم التحديث يجب أن يستخدم HTTPS.');
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error('رابط خادم التحديث لا يقبل بيانات دخول أو معاملات URL.');
+  }
+  parsed.pathname = parsed.pathname.replace(/\/+$/, '') + '/';
+  return parsed.href;
+}
+
+function emitUpdateEvent(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('updates:event', payload);
+  }
+}
+
+function configureUpdateManager(url) {
+  const normalized = normalizeUpdateServerUrl(url);
+  if (!normalized) throw new Error('أدخل رابط خادم التحديث من الإعدادات أولاً.');
+  if (!app.isPackaged) throw new Error('التحقق من التحديثات متاح في النسخة المثبتة فقط.');
+  if (updateManager && updateServerUrl === normalized) return updateManager;
+
+  if (updateManager) updateManager.removeAllListeners();
+  updateAvailable = false;
+  updateDownloaded = false;
+  updateServerUrl = normalized;
+
+  const manager = new NsisUpdater({ provider: 'generic', url: normalized });
+  manager.autoDownload = false;
+  manager.autoInstallOnAppQuit = false;
+  manager.allowDowngrade = false;
+  manager.on('checking-for-update', () => emitUpdateEvent({
+    event: 'checking', message: 'أتحقق من وجود إصدار جديد...'
+  }));
+  manager.on('update-available', (info) => {
+    updateAvailable = true;
+    updateDownloaded = false;
+    emitUpdateEvent({
+      event: 'available',
+      version: info.version,
+      releaseNotes: typeof info.releaseNotes === 'string' ? info.releaseNotes : '',
+      message: 'يتوفر إصدار جديد: ' + info.version
+    });
+  });
+  manager.on('update-not-available', (info) => {
+    updateAvailable = false;
+    updateDownloaded = false;
+    emitUpdateEvent({
+      event: 'not-available',
+      version: info.version,
+      message: 'أنت تستخدم أحدث إصدار.'
+    });
+  });
+  manager.on('download-progress', (progress) => emitUpdateEvent({
+    event: 'progress',
+    percent: Number(progress.percent || 0),
+    transferred: Number(progress.transferred || 0),
+    total: Number(progress.total || 0),
+    bytesPerSecond: Number(progress.bytesPerSecond || 0),
+    message: 'تنزيل التحديث ' + Math.floor(progress.percent || 0) + '%'
+  }));
+  manager.on('update-downloaded', (info) => {
+    updateDownloaded = true;
+    emitUpdateEvent({
+      event: 'downloaded',
+      version: info.version,
+      message: 'اكتمل تنزيل التحديث. أعد تشغيل أبو حميد لتطبيقه.'
+    });
+  });
+  manager.on('error', (error) => emitUpdateEvent({
+    event: 'error',
+    message: 'تعذر تحديث أبو حميد: ' + String(error?.message || error).slice(0, 500)
+  }));
+
+  updateManager = manager;
+  return manager;
+}
 
 function ensureDirectory(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -80,6 +178,7 @@ function defaultSettings() {
   return {
     model: { baseUrl: 'http://127.0.0.1:1234/v1', name: 'AbuHumaid', temperature: 0.7 },
     vision: { baseUrl: '', name: '' },
+    updates: { serverUrl: '' },
     speech: { wakeWordEnabled: false, speakReplies: false, locale: 'ar-JO' },
     appearance: {
       theme: 'dark', sidebarCollapsed: false,
@@ -530,6 +629,33 @@ app.whenReady().then(() => {
     version: app.getVersion(), dataDirectory, platform: process.platform
   }));
 
+  ipcMain.handle('updates:check', async () => {
+    const settings = readJson(settingsPath(), defaultSettings());
+    const url = normalizeUpdateServerUrl(settings.updates?.serverUrl || '');
+    if (!url) return { configured: false, version: app.getVersion() };
+    const manager = configureUpdateManager(url);
+    const result = await manager.checkForUpdates();
+    return {
+      configured: true,
+      currentVersion: app.getVersion(),
+      available: Boolean(result?.isUpdateAvailable),
+      version: result?.updateInfo?.version || null
+    };
+  });
+
+  ipcMain.handle('updates:download', async () => {
+    if (!updateManager || !updateAvailable) throw new Error('لا يوجد تحديث جاهز للتنزيل. تحقق من التحديثات أولاً.');
+    if (updateDownloaded) return { downloaded: true };
+    await updateManager.downloadUpdate();
+    return { downloading: true };
+  });
+
+  ipcMain.handle('updates:install', () => {
+    if (!updateManager || !updateDownloaded) throw new Error('لم يكتمل تنزيل التحديث بعد.');
+    updateManager.quitAndInstall(false, true);
+    return { installing: true };
+  });
+
   ipcMain.handle('screen:list-sources', async () => {
     const sources = await desktopCapturer.getSources({
       types: ['screen', 'window'],
@@ -649,6 +775,7 @@ app.whenReady().then(() => {
       ...current, ...partial,
       model: { ...current.model, ...(partial && partial.model ? partial.model : {}) },
       vision: { baseUrl: '', name: '', ...current.vision, ...(partial && partial.vision ? partial.vision : {}) },
+      updates: { serverUrl: '', ...current.updates, ...(partial && partial.updates ? partial.updates : {}) },
       speech: { ...current.speech, ...(partial && partial.speech ? partial.speech : {}) },
       appearance: { ...current.appearance, ...(partial && partial.appearance ? partial.appearance : {}) },
       performance: { mode: 'balanced', ...current.performance, ...(partial && partial.performance ? partial.performance : {}) }
@@ -679,6 +806,7 @@ app.whenReady().then(() => {
     if (next.vision.baseUrl && !isLoopbackUrl(next.vision.baseUrl)) {
       throw new Error('عنوان نموذج الرؤية يجب أن يكون محلياً على هذا الجهاز (127.0.0.1 أو localhost).');
     }
+    next.updates.serverUrl = normalizeUpdateServerUrl(next.updates.serverUrl);
     if (currentPerformanceMode(current) !== currentPerformanceMode(next)) stopModelServer();
     writeJson(settingsPath(), next);
     return next;
