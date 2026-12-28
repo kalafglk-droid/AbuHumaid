@@ -652,7 +652,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('updates:install', () => {
     if (!updateManager || !updateDownloaded) throw new Error('لم يكتمل تنزيل التحديث بعد.');
-    updateManager.quitAndInstall(false, true);
+    updateManager.quitAndInstall(true, true);
     return { installing: true };
   });
 
