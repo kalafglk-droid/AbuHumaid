@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>أبو حميد</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand-row">
+        <div class="brand-mark" aria-hidden="true">أ</div>
+        <div class="brand-copy">
+          <strong>أبو حميد</strong>
+          <span>مساعدك المحلي</span>
+        </div>
+        <button class="icon-button collapse-button" id="collapseButton" title="طي القائمة" aria-label="طي القائمة">‹</button>
+      </div>
+
+      <button class="new-chat-button" id="newChatButton">
+        <span class="plus">＋</span>
+        <span>محادثة جديدة</span>
+      </button>
+
+      <div class="sidebar-label">محادثاتك</div>
+      <nav class="thread-list" id="threadList" aria-label="المحادثات"></nav>
+
+      <div class="sidebar-bottom">
+        <div class="local-note"><span class="local-dot"></span><span>بياناتك محفوظة على جهازك</span></div>
+        <button class="sidebar-settings" id="settingsButton">
+          <span>⚙</span><span>الإعدادات</span>
+        </button>
+        <div class="version-line" id="versionLine">الإصدار 0.1.0</div>
+      </div>
+    </aside>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <div class="topbar-title">
+          <span class="mobile-brand">أبو حميد</span>
+          <span id="pageTitle">محادثة جديدة</span>
+          <span class="local-badge"><span class="local-dot"></span> محلي</span>
+        </div>
+        <div class="topbar-actions">
+          <span class="model-status" id="modelStatus">النموذج المحلي غير متصل بعد</span>
+          <button class="watch-button" id="watchButton" disabled title="ميزة شوف واسمع لم تُوصل بعد">
+            <span>◉</span> شوف واسمع <small>قيد التطوير</small>
+          </button>
+          <button class="icon-button settings-mobile" id="settingsMobileButton" title="الإعدادات" aria-label="الإعدادات">⚙</button>
+        </div>
+      </header>
+
+      <section class="chat-area" id="chatArea">
+        <div class="messages" id="messages" aria-live="polite">
+          <div class="welcome" id="welcome">
+            <div class="welcome-symbol">أ</div>
+            <h1>أنا أبو حميد</h1>
+            <p>احكِ معي بشكل طبيعي. اربط نموذجك المحلي من الإعدادات حتى أقدر أرد عليك.</p>
+            <div class="welcome-hints">
+              <div><span>◌</span><strong>محادثة محلية</strong><small>سجلّك يبقى على جهازك</small></div>
+              <div><span>⌁</span><strong>صوت ومرفقات</strong><small>إدخال صوتي وملفات عند الحاجة</small></div>
+              <div><span>◇</span><strong>نموذجك أنت</strong><small>اتصال بخادم محلي فقط</small></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="composer-area">
+        <div class="composer-wrap">
+          <div class="quote-bar hidden" id="quoteBar">
+            <div><strong>اقتباس من رد أبو حميد</strong><span id="quoteText"></span></div>
+            <button class="icon-button" id="clearQuoteButton" aria-label="إلغاء الاقتباس">×</button>
+          </div>
+          <div class="attachment-list" id="attachmentList"></div>
+          <div class="composer">
+            <button class="composer-tool" id="attachButton" title="إرفاق ملف" aria-label="إرفاق ملف">＋</button>
+            <textarea id="promptInput" rows="1" placeholder="اكتب رسالتك إلى أبو حميد..." aria-label="رسالتك"></textarea>
+            <button class="composer-tool mic-tool" id="micButton" title="إملاء صوتي" aria-label="إملاء صوتي">♩</button>
+            <button class="send-button" id="sendButton" title="إرسال" aria-label="إرسال">↑</button>
+          </div>
+          <div class="composer-caption">
+            <span>Enter للإرسال · Shift + Enter لسطر جديد</span>
+            <span id="dataLocation">يتم حفظ المحادثات محلياً</span>
+          </div>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <section class="settings-dialog">
+      <header class="settings-header">
+        <div><h2 id="settingsTitle">إعدادات أبو حميد</h2><p>إعداد اتصال النموذج والصوت المحلي</p></div>
+        <button class="icon-button" id="closeSettingsButton" aria-label="إغلاق">×</button>
+      </header>
+      <div class="settings-body">
+        <section class="settings-section">
+          <h3>النموذج المحلي</h3>
+          <label for="modelUrlInput">عنوان الخادم المحلي</label>
+          <input id="modelUrlInput" type="url" spellcheck="false" placeholder="http://127.0.0.1:1234/v1">
+          <label for="modelNameInput">اسم النموذج لدى الخادم</label>
+          <input id="modelNameInput" type="text" spellcheck="false" placeholder="local-model">
+          <p class="settings-help">يقبل التطبيق عناوين localhost أو 127.0.0.1 فقط. لا يوجد اتصال بنموذج سحابي.</p>
+        </section>
+        <section class="settings-section">
+          <h3>الصوت</h3>
+          <label class="check-row"><input id="speakRepliesInput" type="checkbox"><span>قراءة ردود أبو حميد بصوت مسموع</span></label>
+          <label for="speechLocaleInput">لغة التعرف الصوتي</label>
+          <select id="speechLocaleInput">
+            <option value="ar-JO">العربية الأردنية</option>
+            <option value="ar-SA">العربية السعودية</option>
+            <option value="ar">العربية</option>
+            <option value="en-US">English (US)</option>
+          </select>
+          <p class="settings-help">زر المايك الحالي للإملاء عند الضغط فقط. الاستماع الدائم لكلمة «أبو حميد» يحتاج محركاً محلياً مستقلاً ولم يُفعّل بعد.</p>
+        </section>
+        <section class="settings-section">
+          <h3>التخزين</h3>
+          <p class="storage-location" id="settingsDataLocation">جارٍ تحديد مجلد البيانات...</p>
+          <p class="settings-help">يحاول أبو حميد حفظ المحادثات والإعدادات والنماذج في D:\\AbuHumaid.</p>
+        </section>
+      </div>
+      <footer class="settings-footer">
+        <span id="settingsFeedback" role="status"></span>
+        <button class="primary-button" id="saveSettingsButton">حفظ الإعدادات</button>
+      </footer>
+    </section>
+  </div>
+
+  <div class="toast hidden" id="toast" role="status"></div>
+  <script src="./renderer.js"></script>
+</body>
+</html>
