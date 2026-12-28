@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import urllib.request
+import wave
 import zipfile
 from pathlib import Path
 
@@ -113,7 +114,38 @@ def ensure_model(model_parent: Path) -> Path:
     return model_path
 
 
+def transcribe_file(audio_path: Path, model_parent: Path) -> int:
+    try:
+        from vosk import Model, KaldiRecognizer, SetLogLevel
+        SetLogLevel(-1)
+        model_path = ensure_model(model_parent)
+        with wave.open(str(audio_path), "rb") as audio:
+            if audio.getnchannels() != 1 or audio.getsampwidth() != 2 or audio.getframerate() != SAMPLE_RATE:
+                raise RuntimeError("Audio must be mono 16-bit PCM at 16000 Hz.")
+            model = Model(str(model_path))
+            recognizer = KaldiRecognizer(model, SAMPLE_RATE)
+            pieces = []
+            while True:
+                block = audio.readframes(8000)
+                if not block:
+                    break
+                if recognizer.AcceptWaveform(block):
+                    value = json.loads(recognizer.Result())
+                    if value.get("text"):
+                        pieces.append(value["text"])
+            final_value = json.loads(recognizer.FinalResult())
+            if final_value.get("text"):
+                pieces.append(final_value["text"])
+        emit("transcription", text=" ".join(pieces).strip())
+        return 0
+    except Exception as error:
+        emit("error", message=f"تعذر تحليل التسجيل محلياً: {error}")
+        return 1
+
+
 def main() -> int:
+    if len(sys.argv) >= 4 and sys.argv[1] == "--transcribe":
+        return transcribe_file(Path(sys.argv[2]), Path(sys.argv[3]))
     if len(sys.argv) < 2:
         emit("error", message="A model directory argument is required.")
         return 2
