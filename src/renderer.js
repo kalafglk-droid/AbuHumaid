@@ -173,7 +173,7 @@ function buildModelMessages(thread) {
     .map((message) => ({
       role: message.role,
       content: message.role === 'user' && message.quote
-        ? 'النص المقتبس من ردك السابق:\\n' + message.quote + '\\n\\nطلبي: ' + message.content
+        ? 'النص المقتبس من ردك السابق:\n' + message.quote + '\n\nطلبي: ' + message.content
         : message.content
     }));
 }
