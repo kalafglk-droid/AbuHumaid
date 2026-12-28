@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('abuHumaid', {
   deleteMemory: (id) => ipcRenderer.invoke('memory:delete', id),
   suggestMemories: (messages) => ipcRenderer.invoke('memory:suggest', messages),
   pickFiles: () => ipcRenderer.invoke('files:pick'),
+  pickBackground: () => ipcRenderer.invoke('files:pick-background'),
   sendToModel: (payload) => ipcRenderer.invoke('model:chat', payload),
   startVoice: () => ipcRenderer.invoke('voice:start'),
   stopVoice: () => ipcRenderer.invoke('voice:stop'),

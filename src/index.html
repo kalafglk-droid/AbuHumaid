@@ -36,7 +36,7 @@
         <button class="sidebar-settings" id="settingsButton">
           <span>⚙</span><span>الإعدادات</span>
         </button>
-        <div class="version-line" id="versionLine">الإصدار 0.4.0</div>
+        <div class="version-line" id="versionLine">الإصدار 0.5.0</div>
       </div>
     </aside>
 
@@ -137,6 +137,41 @@
             <option value="en-US">English (US)</option>
           </select>
           <p class="settings-help">عند تفعيل النداء، يستمع محرك عربي محلي للمايك وينتظر «أبو حميد». نموذج التعرف حجمه نحو 318MB ويُنزل عند أول تفعيل فقط. بعد التنزيل يبقى التعرف محلياً. يمكنك إيقاف المايك من الزر أعلى التطبيق.</p>
+        </section>
+        <section class="settings-section appearance-settings">
+          <h3>المظهر والخلفيات</h3>
+          <div class="background-picker-row">
+            <div><strong>خلفية التطبيق</strong><small id="appBackgroundName">الخلفية الافتراضية</small></div>
+            <button class="secondary-button" id="pickAppBackgroundButton">اختيار صورة</button>
+            <button class="quiet-button" id="clearAppBackgroundButton">إزالة</button>
+          </div>
+          <div class="background-picker-row">
+            <div><strong>خلفية المحادثة</strong><small id="chatBackgroundName">الخلفية الافتراضية</small></div>
+            <button class="secondary-button" id="pickChatBackgroundButton">اختيار صورة</button>
+            <button class="quiet-button" id="clearChatBackgroundButton">إزالة</button>
+          </div>
+          <label for="backgroundGradientInput">تدرج الألوان</label>
+          <select id="backgroundGradientInput">
+            <option value="forest">غابة هادئة</option>
+            <option value="ocean">محيط</option>
+            <option value="violet">بنفسجي</option>
+            <option value="sunset">غروب</option>
+            <option value="none">بدون تدرج</option>
+          </select>
+          <div class="range-setting">
+            <label for="panelOpacityInput">شفافية واجهة التطبيق</label>
+            <div><input id="panelOpacityInput" type="range" min="65" max="100" step="1"><output id="panelOpacityValue">92%</output></div>
+          </div>
+          <div class="range-setting">
+            <label for="chatOpacityInput">شفافية طبقة المحادثة</label>
+            <div><input id="chatOpacityInput" type="range" min="45" max="96" step="1"><output id="chatOpacityValue">84%</output></div>
+          </div>
+          <div class="range-setting">
+            <label for="backgroundBlurInput">ضبابية الخلفيات</label>
+            <div><input id="backgroundBlurInput" type="range" min="0" max="20" step="1"><output id="backgroundBlurValue">0px</output></div>
+          </div>
+          <label class="check-row"><input id="animatedBackgroundInput" type="checkbox"><span>تحريك الخلفيات ببطء</span></label>
+          <p class="settings-help">يمكنك وضع صورة مختلفة للتطبيق والمحادثة، مع تغيير التدرج والشفافية والضبابية. تُحفظ الصور والإعدادات محلياً على جهازك.</p>
         </section>
         <section class="settings-section">
           <h3>التخزين</h3>
