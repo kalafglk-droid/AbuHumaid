@@ -479,7 +479,7 @@ app.whenReady().then(() => {
       model: { ...current.model, ...(partial && partial.model ? partial.model : {}) },
       speech: { ...current.speech, ...(partial && partial.speech ? partial.speech : {}) },
       appearance: { ...current.appearance, ...(partial && partial.appearance ? partial.appearance : {}) },
-      performance: { ...current.performance, ...(partial && partial.performance ? partial.performance : {}) }
+      performance: { mode: 'balanced', ...current.performance, ...(partial && partial.performance ? partial.performance : {}) }
     };
     if (!['gaming', 'balanced', 'work'].includes(next.performance.mode)) {
       throw new Error('وضع الأداء غير معروف.');
