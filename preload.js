@@ -15,19 +15,13 @@ contextBridge.exposeInMainWorld('abuHumaid', {
   pickFiles: () => ipcRenderer.invoke('files:pick'),
   pickBackground: () => ipcRenderer.invoke('files:pick-background'),
   listScreenSources: () => ipcRenderer.invoke('screen:list-sources'),
-  selectDisplaySource: (sourceId) => ipcRenderer.send('screen:select-source', sourceId),
+  selectDisplaySource: (sourceId) => ipcRenderer.sendSync('screen:select-source-sync', sourceId),
   getCursorPosition: () => ipcRenderer.invoke('screen:get-cursor'),
   transcribeAudio: (wavBytes) => ipcRenderer.invoke('audio:transcribe', wavBytes),
   sendToModel: (payload) => ipcRenderer.invoke('model:chat', payload),
   startVoice: () => ipcRenderer.invoke('voice:start'),
   stopVoice: () => ipcRenderer.invoke('voice:stop'),
   controlVoice: (command) => ipcRenderer.invoke('voice:control', command),
-  onScreenSelectionError: (callback) => {
-    if (typeof callback !== 'function') throw new TypeError('Screen selection callback must be a function.');
-    const listener = (_event, payload) => callback(payload);
-    ipcRenderer.on('screen:selection-error', listener);
-    return () => ipcRenderer.removeListener('screen:selection-error', listener);
-  },
   onModelEvent: (callback) => {
     if (typeof callback !== 'function') throw new TypeError('Model event callback must be a function.');
     const listener = (_event, payload) => callback(payload);
