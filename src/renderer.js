@@ -267,13 +267,6 @@ async function handleUpdateButton() {
     }
     button.textContent = 'جارٍ التحقق...';
     const result = await window.abuHumaid.checkForUpdates();
-    if (!result.configured) {
-      $('updateStatus').textContent = 'أضف رابط خادم التحديث المستقل من الإعدادات أولاً.';
-      toast('التحديثات تحتاج رابط استضافة HTTPS مستقلاً. لا يوجد رابط مضبوط حالياً.');
-      button.textContent = 'تحقق من التحديثات';
-      button.disabled = false;
-      return;
-    }
     if (!result.available) {
       state.update.checking = false;
       state.update.available = false;
@@ -650,7 +643,6 @@ function openSettings() {
   $('modelNameInput').value = state.settings.model.name;
   $('visionUrlInput').value = state.settings.vision?.baseUrl || '';
   $('visionNameInput').value = state.settings.vision?.name || '';
-  $('updateServerUrlInput').value = state.settings.updates?.serverUrl || '';
   $('performanceModeInput').value = state.settings.performance?.mode || 'balanced';
   $('wakeWordInput').checked = Boolean(state.settings.speech.wakeWordEnabled);
   $('speakRepliesInput').checked = Boolean(state.settings.speech.speakReplies);
@@ -672,7 +664,6 @@ async function saveSettings() {
         baseUrl: $('visionUrlInput').value.trim(),
         name: $('visionNameInput').value.trim()
       },
-      updates: { serverUrl: $('updateServerUrlInput').value.trim() },
       performance: { mode: $('performanceModeInput').value },
       appearance: state.appearanceDraft || appearanceDefaults(),
       speech: {
