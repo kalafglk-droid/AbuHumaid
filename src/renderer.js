@@ -986,7 +986,7 @@ function attachWatchAudioCapture(stream, sourceKey) {
   const controls = [$(gainId), $(muteId), $(enabledId)];
   for (const control of controls) control.addEventListener('input', updateGain);
   for (const control of controls) control.addEventListener('change', updateGain);
-  state.seeHear.audioNodes[sourceKey] = { source, gainNode, processor, silentOutput, audioTrack, controls };
+  state.seeHear.audioNodes[sourceKey] = { source, gainNode, processor, silentOutput, audioTrack, controls, updateGain };
   $(statusId).textContent = sourceKey === 'mic' ? 'الميكروفون يلتقط الصوت محلياً' : 'صوت الكمبيوتر يلتقط محلياً';
   return true;
 }
@@ -1020,7 +1020,12 @@ async function updateCursorStatus() {
 }
 
 async function startSeeHear(sourceInfo) {
-  window.abuHumaid.selectDisplaySource(sourceInfo.id);
+  if (state.seeHear.active) await stopSeeHear('تم إيقاف جلسة المشاهدة السابقة.');
+  const selection = window.abuHumaid.selectDisplaySource(sourceInfo.id);
+  if (!selection || !selection.ok) {
+    setWatchStatus(selection?.message || 'تعذر اختيار الشاشة المطلوبة.', true);
+    return;
+  }
   let displayStreamPromise;
   try {
     displayStreamPromise = navigator.mediaDevices.getDisplayMedia({
@@ -1077,6 +1082,8 @@ async function startSeeHear(sourceInfo) {
 
 async function stopSeeHear(message = 'تم إيقاف المشاهدة والاستماع.') {
   const watch = state.seeHear;
+  watch.active = false;
+  try { window.abuHumaid.selectDisplaySource(null); } catch {}
   if (watch.frameTimer) clearInterval(watch.frameTimer);
   if (watch.cursorTimer) clearInterval(watch.cursorTimer);
   watch.frameTimer = null;
@@ -1092,6 +1099,7 @@ async function stopSeeHear(message = 'تم إيقاف المشاهدة والا�
   for (const nodeGroup of Object.values(watch.audioNodes)) {
     for (const control of nodeGroup.controls || []) {
       control.removeEventListener('input', nodeGroup.updateGain);
+      control.removeEventListener('change', nodeGroup.updateGain);
     }
     for (const node of [nodeGroup.source, nodeGroup.gainNode, nodeGroup.processor, nodeGroup.silentOutput]) {
       try { node.disconnect(); } catch {}
@@ -1307,4 +1315,28 @@ $('promptInput').addEventListener('keydown', (event) => {
 });
 $('messages').addEventListener('mouseup', () => setTimeout(handleSelection, 0));
 $('watchButton').addEventListener('click', () => toast('ميزة شوف واسمع لم تُوصل بعد، ولن أفعّل التقاط الشاشة أو الصوت دون اكتمالها.'));
+
+$('watchButton').addEventListener('click', openWatchModal);
+$('refreshScreenSourcesButton').addEventListener('click', loadScreenSources);
+$('closeWatchButton').addEventListener('click', async () => {
+  await stopSeeHear();
+  $('watchModal').classList.add('hidden');
+});
+$('watchModal').addEventListener('click', async (event) => {
+  if (event.target === $('watchModal')) {
+    await stopSeeHear();
+    $('watchModal').classList.add('hidden');
+  }
+});
+$('stopWatchButton').addEventListener('click', () => stopSeeHear());
+$('analyzeCurrentFrameButton').addEventListener('click', analyzeCurrentScreen);
+$('analyzeVideoBufferButton').addEventListener('click', analyzeRecentVideo);
+$('analyzeRecentAudioButton').addEventListener('click', transcribeRecentAudio);
+$('askAboutScreenButton').addEventListener('click', async () => {
+  const question = $('watchQuestionInput').value.trim();
+  if (!question) return toast('اكتب سؤالك عن الشاشة أولاً.');
+  const frame = state.seeHear.frames[state.seeHear.frames.length - 1];
+  await submitSeeHearAnalysis(question, frame ? [frame] : []);
+});
+
 initialize();
