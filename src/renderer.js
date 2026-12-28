@@ -164,7 +164,7 @@ function setBusy(value) {
   state.busy = value;
   $('sendButton').disabled = value;
   $('promptInput').disabled = value;
-  $('modelStatus').textContent = value ? 'أبو حميد يفكر...' : 'النموذج المحلي جاهز عند تشغيله';
+  $('modelStatus').textContent = value ? 'أبو حميد يفكر...' : 'الاتصال بالنموذج يتم عند الإرسال';
 }
 
 function buildModelMessages(thread) {
