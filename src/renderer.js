@@ -15,7 +15,8 @@ const state = {
   modelUnsubscribe: null,
   memories: [],
   memorySuggestions: [],
-  editingMemoryId: null
+  editingMemoryId: null,
+  appearanceDraft: null
 };
 
 function makeId() {
@@ -425,6 +426,124 @@ function autoGrowInput() {
   input.style.height = Math.min(input.scrollHeight, 170) + 'px';
 }
 
+
+const BACKGROUND_GRADIENTS = {
+  forest: {
+    app: 'linear-gradient(135deg, #1c2b25, #131922 75%)',
+    chat: 'linear-gradient(135deg, rgba(45,67,54,.78), rgba(31,42,62,.72))'
+  },
+  ocean: {
+    app: 'linear-gradient(135deg, #112b3a, #172239 75%)',
+    chat: 'linear-gradient(135deg, rgba(23,67,91,.78), rgba(35,49,82,.72))'
+  },
+  violet: {
+    app: 'linear-gradient(135deg, #30203d, #17192b 75%)',
+    chat: 'linear-gradient(135deg, rgba(83,47,103,.74), rgba(42,48,82,.7))'
+  },
+  sunset: {
+    app: 'linear-gradient(135deg, #432c2a, #231c2b 75%)',
+    chat: 'linear-gradient(135deg, rgba(116,63,49,.72), rgba(65,43,75,.72))'
+  },
+  none: {
+    app: 'linear-gradient(135deg, #101114, #101114)',
+    chat: 'linear-gradient(135deg, rgba(16,17,20,.2), rgba(16,17,20,.2))'
+  }
+};
+
+function appearanceDefaults() {
+  return {
+    ...(state.settings?.appearance || {}),
+    appBackgroundDataUrl: state.settings?.appearance?.appBackgroundDataUrl || null,
+    chatBackgroundDataUrl: state.settings?.appearance?.chatBackgroundDataUrl || null,
+    appBackgroundName: state.settings?.appearance?.appBackgroundName || '',
+    chatBackgroundName: state.settings?.appearance?.chatBackgroundName || '',
+    panelOpacity: Number(state.settings?.appearance?.panelOpacity ?? 0.92),
+    chatOverlayOpacity: Number(state.settings?.appearance?.chatOverlayOpacity ?? 0.84),
+    backgroundBlur: Number(state.settings?.appearance?.backgroundBlur ?? 0),
+    gradient: state.settings?.appearance?.gradient || 'forest',
+    animatedBackground: Boolean(state.settings?.appearance?.animatedBackground)
+  };
+}
+
+function applyAppearance(appearance = state.appearanceDraft || appearanceDefaults()) {
+  const root = document.documentElement;
+  const gradients = BACKGROUND_GRADIENTS[appearance.gradient] || BACKGROUND_GRADIENTS.forest;
+  root.style.setProperty('--app-bg-image', appearance.appBackgroundDataUrl ? 'url("' + appearance.appBackgroundDataUrl + '")' : 'none');
+  root.style.setProperty('--chat-bg-image', appearance.chatBackgroundDataUrl ? 'url("' + appearance.chatBackgroundDataUrl + '")' : 'none');
+  root.style.setProperty('--app-bg-gradient', gradients.app);
+  root.style.setProperty('--chat-bg-gradient', gradients.chat);
+  root.style.setProperty('--app-panel-opacity', String(appearance.panelOpacity ?? 0.92));
+  root.style.setProperty('--chat-overlay-opacity', String(appearance.chatOverlayOpacity ?? 0.84));
+  root.style.setProperty('--background-blur', String(appearance.backgroundBlur ?? 0) + 'px');
+  $('appShell').classList.toggle('animated-background', Boolean(appearance.animatedBackground));
+}
+
+function updateAppearanceDraft() {
+  if (!state.appearanceDraft) state.appearanceDraft = appearanceDefaults();
+  state.appearanceDraft.gradient = $('backgroundGradientInput').value;
+  state.appearanceDraft.panelOpacity = Number($('panelOpacityInput').value) / 100;
+  state.appearanceDraft.chatOverlayOpacity = Number($('chatOpacityInput').value) / 100;
+  state.appearanceDraft.backgroundBlur = Number($('backgroundBlurInput').value);
+  state.appearanceDraft.animatedBackground = $('animatedBackgroundInput').checked;
+  $('panelOpacityValue').textContent = $('panelOpacityInput').value + '%';
+  $('chatOpacityValue').textContent = $('chatOpacityInput').value + '%';
+  $('backgroundBlurValue').textContent = $('backgroundBlurInput').value + 'px';
+  applyAppearance(state.appearanceDraft);
+}
+
+function populateAppearanceSettings() {
+  state.appearanceDraft = appearanceDefaults();
+  const appearance = state.appearanceDraft;
+  $('backgroundGradientInput').value = appearance.gradient;
+  $('panelOpacityInput').value = Math.round(appearance.panelOpacity * 100);
+  $('chatOpacityInput').value = Math.round(appearance.chatOverlayOpacity * 100);
+  $('backgroundBlurInput').value = appearance.backgroundBlur;
+  $('animatedBackgroundInput').checked = appearance.animatedBackground;
+  $('appBackgroundName').textContent = appearance.appBackgroundName || (appearance.appBackgroundDataUrl ? 'صورة محفوظة' : 'الخلفية الافتراضية');
+  $('chatBackgroundName').textContent = appearance.chatBackgroundName || (appearance.chatBackgroundDataUrl ? 'صورة محفوظة' : 'الخلفية الافتراضية');
+  updateAppearanceDraft();
+}
+
+async function chooseBackground(target) {
+  try {
+    const selected = await window.abuHumaid.pickBackground();
+    if (!selected) return;
+    if (!state.appearanceDraft) state.appearanceDraft = appearanceDefaults();
+    if (target === 'app') {
+      state.appearanceDraft.appBackgroundDataUrl = selected.dataUrl;
+      state.appearanceDraft.appBackgroundName = selected.name;
+      $('appBackgroundName').textContent = selected.name;
+    } else {
+      state.appearanceDraft.chatBackgroundDataUrl = selected.dataUrl;
+      state.appearanceDraft.chatBackgroundName = selected.name;
+      $('chatBackgroundName').textContent = selected.name;
+    }
+    applyAppearance(state.appearanceDraft);
+  } catch (error) {
+    toast('تعذر اختيار الخلفية: ' + error.message);
+  }
+}
+
+function clearBackground(target) {
+  if (!state.appearanceDraft) state.appearanceDraft = appearanceDefaults();
+  if (target === 'app') {
+    state.appearanceDraft.appBackgroundDataUrl = null;
+    state.appearanceDraft.appBackgroundName = '';
+    $('appBackgroundName').textContent = 'الخلفية الافتراضية';
+  } else {
+    state.appearanceDraft.chatBackgroundDataUrl = null;
+    state.appearanceDraft.chatBackgroundName = '';
+    $('chatBackgroundName').textContent = 'الخلفية الافتراضية';
+  }
+  applyAppearance(state.appearanceDraft);
+}
+
+function closeSettings() {
+  $('settingsModal').classList.add('hidden');
+  state.appearanceDraft = null;
+  applyAppearance(state.settings?.appearance || {});
+}
+
 function openSettings() {
   $('modelUrlInput').value = state.settings.model.baseUrl;
   $('modelNameInput').value = state.settings.model.name;
@@ -433,6 +552,7 @@ function openSettings() {
   $('speakRepliesInput').checked = Boolean(state.settings.speech.speakReplies);
   $('speechLocaleInput').value = state.settings.speech.locale || 'ar-JO';
   $('settingsDataLocation').textContent = state.info?.dataDirectory || 'غير معروف';
+  populateAppearanceSettings();
   $('settingsFeedback').textContent = '';
   $('settingsModal').classList.remove('hidden');
 }
@@ -445,6 +565,7 @@ async function saveSettings() {
         name: $('modelNameInput').value.trim() || 'AbuHumaid'
       },
       performance: { mode: $('performanceModeInput').value },
+      appearance: state.appearanceDraft || appearanceDefaults(),
       speech: {
         wakeWordEnabled: $('wakeWordInput').checked,
         speakReplies: $('speakRepliesInput').checked,
@@ -452,6 +573,8 @@ async function saveSettings() {
       }
     });
     state.settings = next;
+    state.appearanceDraft = null;
+    applyAppearance(next.appearance);
     await setWakeWordEnabled(Boolean(next.speech.wakeWordEnabled), false);
     $('settingsFeedback').textContent = 'تم الحفظ';
     toast('تم حفظ إعدادات أبو حميد.');
@@ -695,6 +818,7 @@ async function initialize() {
     $('versionLine').textContent = 'الإصدار ' + state.info.version;
     $('dataLocation').textContent = state.info.dataDirectory;
     $('settingsDataLocation').textContent = state.info.dataDirectory;
+    applyAppearance(state.settings.appearance || {});
     document.getElementById('appShell').classList.toggle('sidebar-collapsed', Boolean(state.settings.appearance.sidebarCollapsed));
     renderAll();
     if (state.voiceUnsubscribe) state.voiceUnsubscribe();
@@ -731,11 +855,19 @@ $('saveMemoryButton').addEventListener('click', saveMemoryEditor);
 $('cancelMemoryEditButton').addEventListener('click', clearMemoryEditor);
 $('suggestMemoriesButton').addEventListener('click', suggestMemories);
 $('memorySearchInput').addEventListener('input', renderMemories);
-$('closeSettingsButton').addEventListener('click', () => $('settingsModal').classList.add('hidden'));
+$('closeSettingsButton').addEventListener('click', closeSettings);
 $('settingsModal').addEventListener('click', (event) => {
-  if (event.target === $('settingsModal')) $('settingsModal').classList.add('hidden');
+  if (event.target === $('settingsModal')) closeSettings();
 });
 $('saveSettingsButton').addEventListener('click', saveSettings);
+$('pickAppBackgroundButton').addEventListener('click', () => chooseBackground('app'));
+$('pickChatBackgroundButton').addEventListener('click', () => chooseBackground('chat'));
+$('clearAppBackgroundButton').addEventListener('click', () => clearBackground('app'));
+$('clearChatBackgroundButton').addEventListener('click', () => clearBackground('chat'));
+for (const id of ['backgroundGradientInput', 'panelOpacityInput', 'chatOpacityInput', 'backgroundBlurInput', 'animatedBackgroundInput']) {
+  $(id).addEventListener('input', updateAppearanceDraft);
+  $(id).addEventListener('change', updateAppearanceDraft);
+}
 $('attachButton').addEventListener('click', chooseAttachments);
 $('micButton').addEventListener('click', startDictation);
 $('sendButton').addEventListener('click', sendMessage);
