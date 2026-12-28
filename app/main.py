@@ -274,7 +274,7 @@ class AbuHumaidApp:
             model_path = Path(saved_model_path) if saved_model_path else self.model_engine.default_model_path()
             if not model_path.is_file():
                 self.voice_events.put(("status", "نموذج Qwen غير موجود. جاري تنزيله أول مرة..."))
-                self.model_engine.download_model(
+                model_path = self.model_engine.download_model(
                     lambda done, total: self.voice_events.put(("qwen_download_progress", done, total))
                 )
             if not self.model_engine.is_running():
