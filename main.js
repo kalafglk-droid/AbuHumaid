@@ -16,7 +16,7 @@ function resolveDataDirectory() {
   const override = process.env.ABU_HUMAID_DATA_DIR;
   const candidates = [];
   if (override) candidates.push(path.resolve(override));
-  if (process.platform === 'win32') candidates.push(path.join('D:\\', 'AbuHumaid'));
+  if (process.platform === 'win32') candidates.push(path.join('D:\\', 'AbuHumaidData'));
   candidates.push(path.join(app.getPath('userData'), 'data'));
 
   for (const candidate of candidates) {
