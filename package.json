@@ -1,0 +1,35 @@
+{
+  "name": "abu-humaid",
+  "version": "0.1.0",
+  "description": "Local-first Arabic desktop assistant",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis",
+    "pack:win": "electron-builder --dir --win"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.1"
+  },
+  "build": {
+    "appId": "com.kalafglkdroid.abuhumaid",
+    "productName": "أبو حميد",
+    "asar": true,
+    "directories": { "output": "release" },
+    "files": ["main.js", "preload.js", "src/**/*", "package.json"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "Abu-Humaid-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "أبو حميد"
+    }
+  }
+}
