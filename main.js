@@ -1,11 +1,12 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
 let mainWindow;
 let dataDirectory;
+let voiceProcess = null;
 
 function ensureDirectory(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -65,6 +66,152 @@ function isLoopbackUrl(rawUrl) {
   } catch { return false; }
 }
 
+
+function emitVoiceEvent(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('voice:event', payload);
+}
+
+function startVoiceAgent() {
+  if (voiceProcess && !voiceProcess.killed) return { started: true, alreadyRunning: true };
+  const modelParent = path.join(dataDirectory, 'models');
+  let command;
+  let args;
+  if (app.isPackaged) {
+    command = path.join(process.resourcesPath, 'voice', 'voice-agent.exe');
+    if (!fs.existsSync(command)) throw new Error('محرك الصوت غير موجود داخل هذه النسخة.');
+    args = [modelParent];
+  } else {
+    command = process.env.PYTHON_EXECUTABLE || 'python';
+    args = [path.join(__dirname, 'tools', 'voice_agent.py'), modelParent];
+  }
+  const child = spawn(command, args, { cwd: __dirname, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  voiceProcess = child;
+  let stdoutBuffer = '';
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk) => {
+    stdoutBuffer += chunk;
+    const lines = stdoutBuffer.split(/\r?\n/);
+    stdoutBuffer = lines.pop() || '';
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      try { emitVoiceEvent(JSON.parse(line)); }
+      catch { emitVoiceEvent({ event: 'error', message: 'وصلت رسالة غير مفهومة من محرك الصوت.' }); }
+    }
+  });
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => {
+    const message = String(chunk).trim();
+    if (message) emitVoiceEvent({ event: 'debug', message: message.slice(0, 400) });
+  });
+  child.once('error', (error) => {
+    emitVoiceEvent({ event: 'error', message: 'تعذر تشغيل محرك الصوت: ' + error.message });
+    if (voiceProcess === child) voiceProcess = null;
+  });
+  child.once('exit', (code) => {
+    if (voiceProcess === child) voiceProcess = null;
+    if (code !== 0 && code !== null) emitVoiceEvent({ event: 'error', message: 'توقف محرك الصوت برمز ' + code });
+    else emitVoiceEvent({ event: 'status', status: 'stopped', message: 'تم إيقاف الاستماع' });
+  });
+  return { started: true };
+}
+
+function controlVoiceAgent(command) {
+  if (!voiceProcess || voiceProcess.killed || !voiceProcess.stdin.writable) return { sent: false };
+  if (!['pause', 'resume', 'stop'].includes(command)) throw new Error('تعليمة صوتية غير مسموحة.');
+  voiceProcess.stdin.write(command + '\n');
+  return { sent: true };
+}
+
+function stopVoiceAgent() {
+  const current = voiceProcess;
+  if (!current) return { stopped: true };
+  try { if (current.stdin.writable) current.stdin.write('stop\n'); } catch {}
+  setTimeout(() => {
+    if (!current.killed) { try { current.kill(); } catch {} }
+  }, 1800);
+  return { stopped: true };
+}
+
+const ALLOWED_WEBSITES = {
+  youtube: 'https://www.youtube.com',
+  google: 'https://www.google.com',
+  gmail: 'https://mail.google.com',
+  twitch: 'https://www.twitch.tv',
+  spotify: 'https://open.spotify.com'
+};
+const ALLOWED_APPS = {
+  notepad: 'notepad.exe',
+  calculator: 'calc.exe',
+  explorer: 'explorer.exe',
+  chrome: 'chrome.exe',
+  firefox: 'firefox.exe'
+};
+const ALLOWED_FOLDERS = {
+  downloads: () => path.join(app.getPath('home'), 'Downloads'),
+  desktop: () => app.getPath('desktop'),
+  documents: () => app.getPath('documents')
+};
+
+function parseAssistantEnvelope(raw) {
+  const source = String(raw || '').trim();
+  const cleaned = source.replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, '').trim();
+  try {
+    const parsed = JSON.parse(cleaned);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return {
+        reply: typeof parsed.reply === 'string' ? parsed.reply.trim() : '',
+        actions: Array.isArray(parsed.actions) ? parsed.actions.slice(0, 3) : [],
+        parsed: true
+      };
+    }
+  } catch {}
+  return { reply: source, actions: [], parsed: false };
+}
+
+async function executeAllowedAction(action) {
+  if (!action || typeof action !== 'object' || Array.isArray(action)) {
+    return { success: false, message: 'تم تجاهل إجراء بصيغة غير صالحة.' };
+  }
+  if (action.type === 'open_website') {
+    const site = String(action.site || '').toLowerCase();
+    const address = ALLOWED_WEBSITES[site];
+    if (!address) return { success: false, message: 'الموقع المطلوب غير موجود في القائمة المسموحة.' };
+    await shell.openExternal(address);
+    return { success: true, message: 'تم فتح الموقع: ' + site };
+  }
+  if (action.type === 'search_web') {
+    const query = String(action.query || '').trim().slice(0, 180);
+    if (!query) return { success: false, message: 'عبارة البحث فارغة.' };
+    await shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(query));
+    return { success: true, message: 'تم فتح البحث عن: ' + query };
+  }
+  if (action.type === 'open_folder') {
+    const factory = ALLOWED_FOLDERS[String(action.folder || '').toLowerCase()];
+    if (!factory) return { success: false, message: 'هذا المجلد غير مسموح بفتحه.' };
+    const error = await shell.openPath(factory());
+    if (error) return { success: false, message: 'تعذر فتح المجلد: ' + error };
+    return { success: true, message: 'تم فتح المجلد المطلوب.' };
+  }
+  if (action.type === 'open_app') {
+    const appName = String(action.name || '').toLowerCase();
+    if (appName === 'steam' || appName === 'discord') {
+      await shell.openExternal(appName === 'steam' ? 'steam://open/main' : 'discord://');
+      return { success: true, message: 'تم إرسال طلب فتح ' + appName + ' إلى Windows.' };
+    }
+    const executable = ALLOWED_APPS[appName];
+    if (!executable) return { success: false, message: 'هذا التطبيق غير موجود في القائمة المسموحة.' };
+    return await new Promise((resolve) => {
+      const child = spawn(executable, [], { detached: true, stdio: 'ignore', windowsHide: false });
+      child.once('error', (error) => resolve({ success: false, message: 'تعذر فتح التطبيق: ' + error.message }));
+      child.once('spawn', () => {
+        child.unref();
+        resolve({ success: true, message: 'تم تشغيل التطبيق: ' + appName });
+      });
+    });
+  }
+  return { success: false, message: 'هذا الإجراء غير مسموح به.' };
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1260, height: 820, minWidth: 920, minHeight: 640,
@@ -106,6 +253,10 @@ app.whenReady().then(() => {
     writeJson(historyPath(), history);
     return true;
   });
+
+  ipcMain.handle('voice:start', () => startVoiceAgent());
+  ipcMain.handle('voice:stop', () => stopVoiceAgent());
+  ipcMain.handle('voice:control', (_event, command) => controlVoiceAgent(command));
 
   ipcMain.handle('files:pick', async () => {
     const result = await dialog.showOpenDialog(mainWindow, {
@@ -163,7 +314,19 @@ app.whenReady().then(() => {
     if (!messages.some((m) => m.role === 'system')) {
       messages.unshift({
         role: 'system',
-        content: 'أنت أبو حميد. أنت المساعد نفسه الذي يتحدث معه المستخدم، ولست وسيطاً أو شخصية تنقل الطلبات إلى مساعد آخر. تحدث بالعربية بلهجة طبيعية قريبة من الأردنية عندما يناسب السياق. كن مباشراً، ولا تدّع تنفيذ أي إجراء لم تنفذه فعلاً. لا تنفذ أوامر نظام عشوائية أو غير آمنة.'
+        content: [
+          'أنت أبو حميد نفسه، المساعد الذي يتحدث معه المستخدم، ولا توجد شخصية وسيطة.',
+          'تحدث بالعربية الطبيعية وبلهجة أردنية قريبة عندما يناسب السياق. كن مباشراً.',
+          'أنت قادر على تنفيذ عدد محدود من إجراءات Windows عبر أدوات آمنة. عندما يطلب المستخدم إجراءً واضحاً، أعد JSON صالحاً فقط بالشكل {"reply":"رد طبيعي قصير","actions":[]}.',
+          'الأدوات المسموحة حصراً:',
+          '{"type":"open_website","site":"youtube|google|gmail|twitch|spotify"}',
+          '{"type":"search_web","query":"عبارة البحث"}',
+          '{"type":"open_app","name":"notepad|calculator|explorer|chrome|firefox|steam|discord"}',
+          '{"type":"open_folder","folder":"downloads|desktop|documents"}',
+          'أضف actions فقط عندما يكون طلب المستخدم واضحاً ويحتاج تنفيذ إجراء. في المحادثة العادية اجعل actions مصفوفة فارغة.',
+          'لا تخترع أسماء مواقع أو برامج أو إجراءات. لا تطلب ولا تنفذ أوامر shell أو PowerShell أو CMD. لا تحذف ملفات، ولا ترسل رسائل، ولا تشتري، ولا تغيّر إعدادات حساسة.',
+          'لا تقل إن الإجراء نجح؛ التطبيق سيخبرك بنتيجة التنفيذ بعد التحقق.'
+        ].join('\\n')
       });
     }
 
@@ -185,11 +348,20 @@ app.whenReady().then(() => {
       if (!response.ok) throw new Error('خادم النموذج أعاد ' + response.status + ': ' + raw.slice(0, 500));
       let data;
       try { data = JSON.parse(raw); } catch { throw new Error('استجابة خادم النموذج ليست JSON صالحاً.'); }
-      const content = data && data.choices && data.choices[0] && data.choices[0].message
+      const rawContent = data && data.choices && data.choices[0] && data.choices[0].message
         ? data.choices[0].message.content : null;
-      if (typeof content === 'string') return { content };
-      if (Array.isArray(content)) return { content: content.map((p) => p.text || '').join('\n') };
-      throw new Error('النموذج لم يرجع نصاً قابلاً للعرض.');
+      const rawText = typeof rawContent === 'string'
+        ? rawContent
+        : Array.isArray(rawContent) ? rawContent.map((p) => p.text || '').join('\n') : '';
+      if (!rawText) throw new Error('النموذج لم يرجع نصاً قابلاً للعرض.');
+
+      const envelope = parseAssistantEnvelope(rawText);
+      const actionResults = [];
+      for (const action of envelope.actions) actionResults.push(await executeAllowedAction(action));
+      const confirmed = actionResults.filter((item) => item.success).map((item) => '✓ ' + item.message);
+      const rejected = actionResults.filter((item) => !item.success).map((item) => '• ' + item.message);
+      const responseText = [envelope.reply, ...confirmed, ...rejected].filter(Boolean).join('\n');
+      return { content: responseText || rawText, actions: actionResults };
     } catch (error) {
       if (error.name === 'AbortError') throw new Error('انتهت مهلة انتظار النموذج المحلي.');
       throw error;
@@ -203,6 +375,10 @@ app.whenReady().then(() => {
 }).catch((error) => {
   dialog.showErrorBox('تعذر تشغيل أبو حميد', error.message || String(error));
   app.quit();
+});
+
+app.on('before-quit', () => {
+  stopVoiceAgent();
 });
 
 app.on('window-all-closed', () => {
