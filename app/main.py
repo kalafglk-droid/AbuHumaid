@@ -138,10 +138,10 @@ class AbuHumaidApp:
     def _advanced_page(self) -> None:
         self._card(self.content, "المهام المتقدمة", "هذه الصفحة مخصصة للمهام متعددة الخطوات ومتابعة ما يحدث على الشاشة.")
         info = self._card(self.content, "حالة المحرك المحلي")
-        tk.Label(info, text="محرك الذكاء الاصطناعي المحلي غير مفعّل في هذه النسخة الأولى.",
+        tk.Label(info, text="العقل المحلي متاح من لوحة المهام المتقدمة، ويعمل على المعالج دون خدمة سحابية.",
                  bg=PANEL, fg=WARN, font=("Segoe UI", 11, "bold"), anchor="e", justify="right").pack(fill="x", pady=(10, 5))
         tk.Label(info,
-                 text="لن أرسل أوامرك إلى خدمة سحابية. المرحلة التالية هي ربط نموذج GGUF صغير عبر llama.cpp، ثم إضافة مراقبة واجهات Windows UI Automation. لن يتم تفعيل تنفيذ حر لأوامر النظام.",
+                 text="يمكنك تشغيل نموذج GGUF محلي وتحليل المهمة ثم مراجعة الخطة قبل تنفيذها. قراءة الواجهة تتم عبر Windows UI Automation، ولن تُنفذ أوامر نظام حرة.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 10), anchor="e", justify="right", wraplength=820).pack(fill="x")
         self._button(info, "فتح لوحة المهام المحلية", lambda: AdvancedWindow(self.root), small=True).pack(anchor="e", pady=(14, 0))
 
@@ -184,7 +184,7 @@ class AbuHumaidApp:
 
         self._button(card, "حفظ الإعدادات", self._save_settings, accent=True).pack(anchor="e", pady=(20, 0))
         tk.Label(self.content,
-                 text="ملاحظة: إدخال المسارات الآن يحفظها فقط. تشغيل النموذج وربطه بالمهام المتقدمة سيضاف بعد اختبار توافقه وأدائه على جهازك.",
+                 text="يمكنك تحديد مسارات مخصصة للنموذج ومحرك llama.cpp. اترك مسار المحرك فارغاً لاستخدام النسخة المرفقة مع التطبيق.",
                  bg=BG, fg=MUTED, font=("Segoe UI", 9), wraplength=820,
                  justify="right", anchor="e").pack(fill="x", pady=8)
 
