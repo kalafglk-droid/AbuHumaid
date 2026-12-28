@@ -9,6 +9,7 @@ on:
       - 'preload.js'
       - 'src/**'
       - 'tools/**'
+      - 'tests/**'
       - 'requirements-voice.txt'
       - '.github/workflows/build-windows.yml'
   workflow_dispatch:
@@ -47,6 +48,9 @@ jobs:
 
       - name: Validate Python voice engine
         run: python -m compileall -q tools
+
+      - name: Test Arabic wake phrase matching
+        run: python -m unittest discover -s tests -p "test_*.py"
 
       - name: Download llama.cpp CPU runtime
         shell: pwsh
