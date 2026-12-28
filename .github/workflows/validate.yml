@@ -8,6 +8,8 @@ on:
       - 'main.js'
       - 'preload.js'
       - 'src/**'
+      - 'tools/**'
+      - 'requirements-voice.txt'
       - '.github/workflows/validate.yml'
   pull_request:
     branches: [main]
@@ -16,6 +18,8 @@ on:
       - 'main.js'
       - 'preload.js'
       - 'src/**'
+      - 'tools/**'
+      - 'requirements-voice.txt'
 
 jobs:
   syntax:
@@ -25,5 +29,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
       - name: Check JavaScript syntax
         run: npm run check
+      - name: Check Python voice engine syntax
+        run: python -m compileall -q tools
