@@ -270,7 +270,8 @@ class AbuHumaidApp:
     def _interpret_voice_command(self, command: str) -> None:
         started_here = False
         try:
-            model_path = self.model_engine.default_model_path()
+            saved_model_path = load_settings().get("model_path")
+            model_path = Path(saved_model_path) if saved_model_path else self.model_engine.default_model_path()
             if not model_path.is_file():
                 self.voice_events.put(("status", "نموذج Qwen غير موجود. جاري تنزيله أول مرة..."))
                 self.model_engine.download_model(
