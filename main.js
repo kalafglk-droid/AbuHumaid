@@ -4,10 +4,15 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, execFile } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const { Readable, Transform } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
 
 let mainWindow;
 let dataDirectory;
 let voiceProcess = null;
+let modelProcess = null;
+let modelProcessError = null;
 
 function ensureDirectory(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -228,6 +233,172 @@ async function executeAllowedAction(action) {
   return { success: false, message: 'هذا الإجراء غير مسموح به.' };
 }
 
+
+const MODEL_FILE_NAME = 'Qwen3-0.6B-Q4_K_M.gguf';
+const MODEL_DOWNLOAD_URL = 'https://huggingface.co/lmstudio-community/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf';
+const MODEL_SHA256 = 'cd47557a67d8e7f2891d98b5e1dbf2988544569fdf4f1bdb30e92b71aa61b548';
+
+function emitModelEvent(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('model:event', payload);
+}
+
+async function getFileSha256(filePath) {
+  const hash = createHash('sha256');
+  for await (const chunk of fs.createReadStream(filePath)) hash.update(chunk);
+  return hash.digest('hex');
+}
+
+async function ensureLocalModelFile() {
+  const modelDirectory = path.join(dataDirectory, 'models');
+  ensureDirectory(modelDirectory);
+  const modelPath = path.join(modelDirectory, MODEL_FILE_NAME);
+  const markerPath = modelPath + '.sha256';
+
+  if (fs.existsSync(modelPath)) {
+    const marker = fs.existsSync(markerPath) ? fs.readFileSync(markerPath, 'utf8').trim() : '';
+    const digest = marker === MODEL_SHA256 ? marker : await getFileSha256(modelPath);
+    if (digest === MODEL_SHA256) {
+      if (marker !== MODEL_SHA256) fs.writeFileSync(markerPath, MODEL_SHA256, 'utf8');
+      return modelPath;
+    }
+    fs.unlinkSync(modelPath);
+    if (fs.existsSync(markerPath)) fs.unlinkSync(markerPath);
+  }
+
+  const temporaryPath = modelPath + '.download';
+  emitModelEvent({ event: 'status', status: 'downloading', message: 'تنزيل نموذج أبو حميد المحلي لأول مرة (نحو 484MB)' });
+  try {
+    const response = await fetch(MODEL_DOWNLOAD_URL, { redirect: 'follow' });
+    if (!response.ok || !response.body) throw new Error('تعذر تنزيل النموذج من المصدر.');
+    const total = Number(response.headers.get('content-length') || 0);
+    let downloaded = 0;
+    let lastReported = 0;
+    const hash = createHash('sha256');
+    const meter = new Transform({
+      transform(chunk, _encoding, callback) {
+        downloaded += chunk.length;
+        hash.update(chunk);
+        const now = Date.now();
+        if (now - lastReported > 250) {
+          lastReported = now;
+          emitModelEvent({
+            event: 'download',
+            downloaded,
+            total,
+            percent: total ? Math.min(100, Math.floor(downloaded * 100 / total)) : null
+          });
+        }
+        callback(null, chunk);
+      }
+    });
+    await pipeline(Readable.fromWeb(response.body), meter, fs.createWriteStream(temporaryPath));
+    const actualHash = hash.digest('hex');
+    if (actualHash !== MODEL_SHA256) {
+      throw new Error('فشل التحقق من سلامة النموذج بعد التنزيل (SHA-256 غير مطابق).');
+    }
+    fs.renameSync(temporaryPath, modelPath);
+    fs.writeFileSync(markerPath, MODEL_SHA256, 'utf8');
+    emitModelEvent({ event: 'download', downloaded, total: total || downloaded, percent: 100 });
+    return modelPath;
+  } catch (error) {
+    try { if (fs.existsSync(temporaryPath)) fs.unlinkSync(temporaryPath); } catch {}
+    throw error;
+  }
+}
+
+async function isModelEndpointReady(baseUrl) {
+  try {
+    const response = await fetch(String(baseUrl).replace(/\/+$/, '') + '/models', {
+      signal: AbortSignal.timeout(1800)
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+function waitFor(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForLocalModel(baseUrl) {
+  const deadline = Date.now() + 180000;
+  while (Date.now() < deadline) {
+    if (modelProcessError) throw modelProcessError;
+    if (modelProcess && modelProcess.exitCode !== null) {
+      throw new Error('توقف محرك النموذج قبل أن يصبح جاهزاً.');
+    }
+    if (await isModelEndpointReady(baseUrl)) return;
+    await waitFor(700);
+  }
+  throw new Error('انتهت مهلة تشغيل النموذج المحلي.');
+}
+
+async function ensureModelServer(settings) {
+  const baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
+  if (!isLoopbackUrl(baseUrl)) throw new Error('عنوان النموذج يجب أن يكون محلياً.');
+  if (await isModelEndpointReady(baseUrl)) {
+    emitModelEvent({ event: 'status', status: 'ready', message: 'النموذج المحلي متصل' });
+    return;
+  }
+  if (modelProcess && modelProcess.exitCode === null) {
+    await waitForLocalModel(baseUrl);
+    return;
+  }
+  if (!app.isPackaged) {
+    throw new Error('في وضع التطوير شغّل خادم نموذج محلياً، أو استخدم نسخة التثبيت التي تتضمن المحرك.');
+  }
+
+  const serverPath = path.join(process.resourcesPath, 'llama', 'llama-server.exe');
+  if (!fs.existsSync(serverPath)) throw new Error('محرك النموذج المحلي غير موجود في التثبيت.');
+  const modelPath = await ensureLocalModelFile();
+  const modelUrl = new URL(baseUrl);
+  const port = modelUrl.port || '1234';
+  const modelName = settings.model.name || 'AbuHumaid';
+
+  emitModelEvent({ event: 'status', status: 'starting', message: 'تشغيل نموذج أبو حميد على المعالج' });
+  modelProcessError = null;
+  modelProcess = spawn(serverPath, [
+    '--host', '127.0.0.1',
+    '--port', port,
+    '--model', modelPath,
+    '--ctx-size', '4096',
+    '--threads', '4',
+    '--threads-batch', '4',
+    '--n-gpu-layers', '0',
+    '--alias', modelName
+  ], {
+    cwd: path.dirname(serverPath),
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true
+  });
+
+  modelProcess.stdout.setEncoding('utf8');
+  modelProcess.stdout.on('data', (chunk) => {
+    const line = String(chunk).trim();
+    if (line) emitModelEvent({ event: 'log', message: line.slice(-350) });
+  });
+  modelProcess.stderr.setEncoding('utf8');
+  modelProcess.stderr.on('data', (chunk) => {
+    const line = String(chunk).trim();
+    if (line) emitModelEvent({ event: 'log', message: line.slice(-350) });
+  });
+  modelProcess.once('error', (error) => {
+    modelProcessError = new Error('تعذر تشغيل محرك النموذج: ' + error.message);
+    emitModelEvent({ event: 'error', message: modelProcessError.message });
+  });
+  modelProcess.once('exit', (code) => {
+    if (code !== 0 && code !== null) {
+      modelProcessError = new Error('توقف محرك النموذج برمز ' + code);
+      emitModelEvent({ event: 'error', message: modelProcessError.message });
+    }
+    modelProcess = null;
+  });
+
+  await waitForLocalModel(baseUrl);
+  emitModelEvent({ event: 'status', status: 'ready', message: 'أبو حميد جاهز للمحادثة' });
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1260, height: 820, minWidth: 920, minHeight: 640,
@@ -308,6 +479,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('model:chat', async (_event, payload) => {
     const settings = readJson(settingsPath(), defaultSettings());
+    await ensureModelServer(settings);
     const baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
     if (!isLoopbackUrl(baseUrl)) throw new Error('رفض الاتصال: عنوان النموذج ليس محلياً.');
     if (!payload || !Array.isArray(payload.messages)) throw new Error('صيغة المحادثة غير صحيحة.');
@@ -396,6 +568,7 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   stopVoiceAgent();
+  if (modelProcess && !modelProcess.killed) { try { modelProcess.kill(); } catch {} }
 });
 
 app.on('window-all-closed', () => {
