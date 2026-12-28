@@ -560,6 +560,8 @@ function closeSettings() {
 function openSettings() {
   $('modelUrlInput').value = state.settings.model.baseUrl;
   $('modelNameInput').value = state.settings.model.name;
+  $('visionUrlInput').value = state.settings.vision?.baseUrl || '';
+  $('visionNameInput').value = state.settings.vision?.name || '';
   $('performanceModeInput').value = state.settings.performance?.mode || 'balanced';
   $('wakeWordInput').checked = Boolean(state.settings.speech.wakeWordEnabled);
   $('speakRepliesInput').checked = Boolean(state.settings.speech.speakReplies);
@@ -576,6 +578,10 @@ async function saveSettings() {
       model: {
         baseUrl: $('modelUrlInput').value.trim(),
         name: $('modelNameInput').value.trim() || 'AbuHumaid'
+      },
+      vision: {
+        baseUrl: $('visionUrlInput').value.trim(),
+        name: $('visionNameInput').value.trim()
       },
       performance: { mode: $('performanceModeInput').value },
       appearance: state.appearanceDraft || appearanceDefaults(),
