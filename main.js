@@ -53,7 +53,7 @@ function historyPath() { return path.join(dataDirectory, 'conversations.json'); 
 function defaultSettings() {
   return {
     model: { baseUrl: 'http://127.0.0.1:1234/v1', name: 'local-model', temperature: 0.7 },
-    speech: { speakReplies: false, locale: 'ar-JO' },
+    speech: { wakeWordEnabled: false, speakReplies: false, locale: 'ar-JO' },
     appearance: { theme: 'dark', sidebarCollapsed: false }
   };
 }
