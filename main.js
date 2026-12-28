@@ -620,15 +620,18 @@ app.whenReady().then(() => {
         child.once('exit', (code) => {
           clearTimeout(timeout);
           if (timedOut) return;
-          if (code !== 0) return reject(new Error(stderr.slice(-500) || 'تعذر تحليل الصوت.'));
           const lines = stdout.split(/\r?\n/).filter(Boolean);
           let transcript = '';
+          let reportedError = '';
           for (const line of lines) {
             try {
               const event = JSON.parse(line);
               if (event.event === 'transcription') transcript = String(event.text || '');
-              if (event.event === 'error') return reject(new Error(event.message || 'تعذر تحليل الصوت.'));
+              if (event.event === 'error') reportedError = String(event.message || 'تعذر تحليل الصوت.');
             } catch {}
+          }
+          if (code !== 0 || reportedError) {
+            return reject(new Error(reportedError || stderr.slice(-500) || 'تعذر تحليل الصوت.'));
           }
           resolve({ text: transcript });
         });
