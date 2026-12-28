@@ -483,8 +483,13 @@ app.whenReady().then(() => {
     callback(false);
   });
 
-  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
-    if (!mainWindow || !selectedDisplaySourceId) return callback(null);
+  session.defaultSession.setPermissionCheckHandler((webContents, permission) => {
+    const isAppWindow = Boolean(mainWindow && webContents && webContents.id === mainWindow.webContents.id);
+    return isAppWindow && (permission === 'media' || permission === 'display-capture');
+  });
+
+  session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
+    if (!request.userGesture || !mainWindow || !selectedDisplaySourceId) return callback(null);
     try {
       const sources = await desktopCapturer.getSources({
         types: ['screen', 'window'],
