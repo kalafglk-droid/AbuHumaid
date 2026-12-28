@@ -28,7 +28,8 @@ const state = {
     frames: [],
     frameTimer: null,
     cursorTimer: null,
-    sourceName: ''
+    sourceName: '',
+    lastCursor: null
   }
 };
 
@@ -1021,6 +1022,7 @@ async function updateCursorStatus() {
   if (!state.seeHear.active) return;
   try {
     const point = await window.abuHumaid.getCursorPosition();
+    state.seeHear.lastCursor = point;
     $('cursorStatus').textContent = 'المؤشر: ' + point.x + ', ' + point.y;
   } catch {}
 }
@@ -1074,7 +1076,7 @@ async function startSeeHear(sourceInfo) {
     setWatchStatus('أبو حميد يشاهد ' + state.seeHear.sourceName + '. يمكنك طلب تحليل لقطة أو آخر ثوانٍ.');
     captureWatchFrame();
     state.seeHear.frameTimer = setInterval(captureWatchFrame, 1000);
-    state.seeHear.cursorTimer = setInterval(updateCursorStatus, 250);
+    state.seeHear.cursorTimer = setInterval(updateCursorStatus, 500);
 
     const videoTrack = displayStream.getVideoTracks()[0];
     if (videoTrack) videoTrack.addEventListener('ended', () => stopSeeHear('انتهت مشاركة الشاشة.'));
@@ -1124,6 +1126,8 @@ async function stopSeeHear(message = 'تم إيقاف المشاهدة والا�
   watch.audioBuffers = { mic: [], system: [] };
   watch.audioSampleCounts = { mic: 0, system: 0 };
   watch.frames = [];
+  watch.lastCursor = null;
+  $('cursorStatus').textContent = 'موقع المؤشر: --';
   $('watchMicLevel').style.width = '0%';
   $('watchSystemAudioLevel').style.width = '0%';
   if (message) setWatchStatus(message);
@@ -1178,11 +1182,19 @@ async function submitSeeHearAnalysis(question, frames = []) {
   }
 }
 
+function getCursorContext() {
+  const point = state.seeHear.lastCursor;
+  if (!point) return '';
+  return '\n\nموقع مؤشر الماوس حالياً: ' + point.x + ', ' + point.y +
+    ' بكسل على الشاشة (إحداثيات نسبية للشاشة الأقرب: ' +
+    point.relativeX + ', ' + point.relativeY + ').';
+}
+
 async function analyzeCurrentScreen() {
   if (!state.seeHear.active) return;
   const frame = captureWatchFrame();
   if (!frame) return toast('لم تصل صورة من الشاشة بعد.');
-  const question = $('watchQuestionInput').value.trim() || 'اشرح ما الذي يظهر على الشاشة الآن، وما الذي يحدث؟';
+  const question = ($('watchQuestionInput').value.trim() || 'اشرح ما الذي يظهر على الشاشة الآن، وما الذي يحدث؟') + getCursorContext();
   setWatchStatus('إرسال لقطة الشاشة إلى نموذج الرؤية المحلي...');
   await submitSeeHearAnalysis(question, [frame]);
   setWatchStatus('انتهى تحليل لقطة الشاشة.');
@@ -1193,7 +1205,7 @@ async function analyzeRecentVideo() {
   const frame = captureWatchFrame();
   const frames = state.seeHear.frames.slice(-6);
   if (!frames.length) return toast('لم تتوفر لقطات من الفيديو بعد.');
-  const question = $('watchQuestionInput').value.trim() || 'حلل هذه اللقطات بالترتيب، واشرح ما يحدث في الفيديو خلال الثواني الأخيرة.';
+  const question = ($('watchQuestionInput').value.trim() || 'حلل هذه اللقطات بالترتيب، واشرح ما يحدث في الفيديو خلال الثواني الأخيرة.') + getCursorContext();
   setWatchStatus('إرسال ' + frames.length + ' لقطات من الفيديو إلى نموذج الرؤية المحلي...');
   await submitSeeHearAnalysis(question, frames);
   setWatchStatus('انتهى تحليل مقطع الفيديو.');
@@ -1342,7 +1354,7 @@ $('askAboutScreenButton').addEventListener('click', async () => {
   const question = $('watchQuestionInput').value.trim();
   if (!question) return toast('اكتب سؤالك عن الشاشة أولاً.');
   const frame = state.seeHear.frames[state.seeHear.frames.length - 1];
-  await submitSeeHearAnalysis(question, frame ? [frame] : []);
+  await submitSeeHearAnalysis(question + getCursorContext(), frame ? [frame] : []);
 });
 
 initialize();
