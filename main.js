@@ -477,20 +477,34 @@ app.whenReady().then(() => {
   dataDirectory = resolveDataDirectory();
 
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
-    const isAppWindow = Boolean(mainWindow && webContents && webContents.id === mainWindow.webContents.id);
+    const isAppWindow = Boolean(
+      mainWindow && webContents &&
+      webContents.id === mainWindow.webContents.id &&
+      webContents.getURL().startsWith('file:')
+    );
     if (isAppWindow && (permission === 'media' || permission === 'display-capture')) {
       return callback(true);
     }
     callback(false);
   });
 
-  session.defaultSession.setPermissionCheckHandler((webContents, permission) => {
-    const isAppWindow = Boolean(mainWindow && webContents && webContents.id === mainWindow.webContents.id);
+  session.defaultSession.setPermissionCheckHandler((webContents, permission, _origin, details) => {
+    const isAppWindow = Boolean(
+      mainWindow && webContents &&
+      webContents.id === mainWindow.webContents.id &&
+      webContents.getURL().startsWith('file:') &&
+      (!details || details.isMainFrame !== false)
+    );
     return isAppWindow && (permission === 'media' || permission === 'display-capture');
   });
 
   session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
-    if (!request.userGesture || !mainWindow || !selectedDisplaySourceId) return callback(null);
+    const isTopLevelAppFrame = Boolean(
+      request.frame &&
+      request.frame === request.frame.top &&
+      String(request.securityOrigin || '').startsWith('file:')
+    );
+    if (!request.userGesture || !isTopLevelAppFrame || !mainWindow || !selectedDisplaySourceId) return callback(null);
     try {
       const sources = await desktopCapturer.getSources({
         types: ['screen', 'window'],
@@ -502,7 +516,7 @@ app.whenReady().then(() => {
         return callback(null);
       }
       const grant = { video: selected };
-      if (process.platform === 'win32') grant.audio = 'loopback';
+      if (request.audioRequested && process.platform === 'win32') grant.audio = 'loopback';
       callback(grant);
     } catch {
       callback(null);
