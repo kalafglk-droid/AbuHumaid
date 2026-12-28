@@ -138,11 +138,13 @@ function startVoiceAgent() {
     if (message) emitVoiceEvent({ event: 'debug', message: message.slice(0, 400) });
   });
   child.once('error', (error) => {
+    if (voiceProcess !== child) return;
+    voiceProcess = null;
     emitVoiceEvent({ event: 'error', message: 'تعذر تشغيل محرك الصوت: ' + error.message });
-    if (voiceProcess === child) voiceProcess = null;
   });
   child.once('exit', (code) => {
-    if (voiceProcess === child) voiceProcess = null;
+    if (voiceProcess !== child) return;
+    voiceProcess = null;
     if (code !== 0 && code !== null) emitVoiceEvent({ event: 'error', message: 'توقف محرك الصوت برمز ' + code });
     else emitVoiceEvent({ event: 'status', status: 'stopped', message: 'تم إيقاف الاستماع' });
   });
