@@ -5,7 +5,7 @@ import ctypes
 from ctypes import wintypes
 
 SENSITIVE_WORDS = ("delete", "remove", "send", "submit", "buy", "purchase", "pay", "post", "confirm",
-                   "حذف", "مسح", "إرسال", "ارسال", "شراء", "دفع", "نشر", "تأكيد", "تاكيد", "موافقة", "موافق")
+                   "حذف", "مسح", "إرسال", "ارسال", "شراء", "دفع", "نشر", "تأكيد", "تاكيد", "موافقة", "موافق", "حفظ", "تنفيذ", "متابعة", "تطبيق", "اعتماد", "اعتمد", "موافق", "نعم", "save", "apply", "ok")
 
 def _external_windows() -> list[tuple[int, str]]:
     if os.name != "nt":
