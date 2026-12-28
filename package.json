@@ -55,6 +55,15 @@
         "from": "build/llama",
         "to": "llama"
       }
+    ],
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://update-server-not-configured.invalid/abu-humaid/"
+      }
     ]
+  },
+  "dependencies": {
+    "electron-updater": "6.8.12"
   }
 }
