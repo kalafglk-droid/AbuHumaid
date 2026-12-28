@@ -648,6 +648,7 @@ app.whenReady().then(() => {
       }
     }
     if (usingBundledModel && images.length) {
+      if (currentPerformanceMode(settings) === 'gaming') stopModelServer();
       throw new Error('النموذج المدمج في أبو حميد نصي ولا يحلل الصور حالياً. استخدم خادماً محلياً بنموذج رؤية من الإعدادات لتحليل الصور.');
     }
     const lastUserIndex = messages.map((m) => m.role).lastIndexOf('user');
@@ -721,7 +722,10 @@ app.whenReady().then(() => {
     } catch (error) {
       if (error.name === 'AbortError') throw new Error('انتهت مهلة انتظار النموذج المحلي.');
       throw error;
-    } finally { clearTimeout(timeout); }
+    } finally {
+      clearTimeout(timeout);
+      if (usingBundledModel && currentPerformanceMode(settings) === 'gaming') stopModelServer();
+    }
   });
 
   createWindow();
