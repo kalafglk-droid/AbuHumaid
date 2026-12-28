@@ -1320,7 +1320,6 @@ $('promptInput').addEventListener('keydown', (event) => {
   }
 });
 $('messages').addEventListener('mouseup', () => setTimeout(handleSelection, 0));
-$('watchButton').addEventListener('click', () => toast('ميزة شوف واسمع لم تُوصل بعد، ولن أفعّل التقاط الشاشة أو الصوت دون اكتمالها.'));
 
 $('watchButton').addEventListener('click', openWatchModal);
 $('refreshScreenSourcesButton').addEventListener('click', loadScreenSources);
@@ -1339,6 +1338,7 @@ $('analyzeCurrentFrameButton').addEventListener('click', analyzeCurrentScreen);
 $('analyzeVideoBufferButton').addEventListener('click', analyzeRecentVideo);
 $('analyzeRecentAudioButton').addEventListener('click', transcribeRecentAudio);
 $('askAboutScreenButton').addEventListener('click', async () => {
+  if (!state.seeHear.active) return toast('ابدأ المشاهدة أولاً حتى أقدر أحلل الشاشة.');
   const question = $('watchQuestionInput').value.trim();
   if (!question) return toast('اكتب سؤالك عن الشاشة أولاً.');
   const frame = state.seeHear.frames[state.seeHear.frames.length - 1];
