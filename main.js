@@ -179,6 +179,22 @@ async function executeAllowedAction(action) {
   if (!action || typeof action !== 'object' || Array.isArray(action)) {
     return { success: false, message: 'تم تجاهل إجراء بصيغة غير صالحة.' };
   }
+  if (action.type === 'save_memory') {
+    const title = String(action.title || '').trim().slice(0, 100);
+    const category = String(action.category || 'عام').trim().slice(0, 60) || 'عام';
+    const content = String(action.content || '').trim().slice(0, 3000);
+    if (!title || !content) return { success: false, message: 'لم أستطع حفظ الذكرى لأن عنوانها أو محتواها ناقص.' };
+    const store = readMemoryStore();
+    if (!Array.isArray(store.items)) store.items = [];
+    if (store.items.length >= 300) return { success: false, message: 'مساحة الذاكرة ممتلئة. افتح صفحة الذاكرة واحذف ما لم تعد تحتاجه.' };
+    store.items.unshift({
+      id: randomUUID(), title, category, content,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    });
+    writeJson(memoryPath(), store);
+    return { success: true, message: 'حفظت في الذاكرة: ' + title };
+  }
   if (action.type === 'open_website') {
     const site = String(action.site || '').toLowerCase();
     const address = ALLOWED_WEBSITES[site];
@@ -620,12 +636,13 @@ app.whenReady().then(() => {
           'تحدث بالعربية الطبيعية وبلهجة أردنية قريبة عندما يناسب السياق. كن مباشراً.',
           'أنت قادر على تنفيذ عدد محدود من إجراءات Windows عبر أدوات آمنة. عندما يطلب المستخدم إجراءً واضحاً، أعد JSON صالحاً فقط بالشكل {"reply":"رد طبيعي قصير","actions":[]}.',
           'الأدوات المسموحة حصراً:',
+          '{"type":"save_memory","title":"عنوان","category":"مشروع أو تفضيل أو جهاز أو عام","content":"المعلومة التي طلب المستخدم حفظها"}',
           '{"type":"volume","direction":"up|down|mute"}',
           '{"type":"open_website","site":"youtube|google|gmail|twitch|spotify"}',
           '{"type":"search_web","query":"عبارة البحث"}',
           '{"type":"open_app","name":"notepad|calculator|explorer|chrome|firefox|steam|discord"}',
           '{"type":"open_folder","folder":"downloads|desktop|documents"}',
-          'أضف actions فقط عندما يكون طلب المستخدم واضحاً ويحتاج تنفيذ إجراء. في المحادثة العادية اجعل actions مصفوفة فارغة.',
+          'إذا طلب المستخدم بوضوح أن تتذكر أو تحفظ معلومة للمستقبل، استخدم save_memory. لا تحفظ أي معلومة حساسة أو كلمة مرور أو رمز دخول. لا تستخدم save_memory لمجرد أن المستخدم ذكر معلومة عابرة. أضف actions فقط عندما يكون الطلب واضحاً. في المحادثة العادية اجعل actions مصفوفة فارغة.',
           'لا تخترع أسماء مواقع أو برامج أو إجراءات. لا تطلب ولا تنفذ أوامر shell أو PowerShell أو CMD. لا تحذف ملفات، ولا ترسل رسائل، ولا تشتري، ولا تغيّر إعدادات حساسة.',
           'لا تقل إن الإجراء نجح؛ التطبيق سيخبرك بنتيجة التنفيذ بعد التحقق.',
           'أخرج كائن JSON واحداً يحتوي دائماً على المفتاحين reply وactions. اجعل actions مصفوفة فارغة إذا كان الطلب سؤالاً أو حديثاً فقط.'
