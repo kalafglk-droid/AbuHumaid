@@ -1192,6 +1192,7 @@ function getCursorContext() {
 
 async function analyzeCurrentScreen() {
   if (!state.seeHear.active) return;
+  if (state.busy) return toast('أبو حميد يعالج طلباً آخر حالياً.');
   const frame = captureWatchFrame();
   if (!frame) return toast('لم تصل صورة من الشاشة بعد.');
   const question = ($('watchQuestionInput').value.trim() || 'اشرح ما الذي يظهر على الشاشة الآن، وما الذي يحدث؟') + getCursorContext();
@@ -1202,7 +1203,8 @@ async function analyzeCurrentScreen() {
 
 async function analyzeRecentVideo() {
   if (!state.seeHear.active) return;
-  const frame = captureWatchFrame();
+  if (state.busy) return toast('أبو حميد يعالج طلباً آخر حالياً.');
+  captureWatchFrame();
   const frames = state.seeHear.frames.slice(-6);
   if (!frames.length) return toast('لم تتوفر لقطات من الفيديو بعد.');
   const question = ($('watchQuestionInput').value.trim() || 'حلل هذه اللقطات بالترتيب، واشرح ما يحدث في الفيديو خلال الثواني الأخيرة.') + getCursorContext();
@@ -1213,6 +1215,7 @@ async function analyzeRecentVideo() {
 
 async function transcribeRecentAudio() {
   const watch = state.seeHear;
+  if (state.busy) return toast('أبو حميد يعالج طلباً آخر حالياً.');
   if (!watch.active) return;
   const micSamples = flattenWatchAudio('mic');
   const systemSamples = flattenWatchAudio('system');
@@ -1353,6 +1356,7 @@ $('askAboutScreenButton').addEventListener('click', async () => {
   if (!state.seeHear.active) return toast('ابدأ المشاهدة أولاً حتى أقدر أحلل الشاشة.');
   const question = $('watchQuestionInput').value.trim();
   if (!question) return toast('اكتب سؤالك عن الشاشة أولاً.');
+  captureWatchFrame();
   const frame = state.seeHear.frames[state.seeHear.frames.length - 1];
   await submitSeeHearAnalysis(question + getCursorContext(), frame ? [frame] : []);
 });
