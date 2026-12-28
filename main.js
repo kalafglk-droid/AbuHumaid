@@ -15,6 +15,7 @@ let voiceProcess = null;
 let modelProcess = null;
 let modelProcessError = null;
 let selectedDisplaySourceId = null;
+let cachedDisplaySourceIds = new Set();
 
 function ensureDirectory(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -513,6 +514,7 @@ app.whenReady().then(() => {
       thumbnailSize: { width: 220, height: 135 },
       fetchWindowIcons: true
     });
+    cachedDisplaySourceIds = new Set(sources.map((source) => source.id));
     return sources.slice(0, 20).map((source) => ({
       id: source.id,
       name: source.name,
@@ -521,21 +523,19 @@ app.whenReady().then(() => {
     }));
   });
 
-  ipcMain.on('screen:select-source', async (event, sourceId) => {
-    try {
-      const id = String(sourceId || '');
-      const sources = await desktopCapturer.getSources({
-        types: ['screen', 'window'],
-        thumbnailSize: { width: 0, height: 0 }
-      });
-      if (!sources.some((source) => source.id === id)) {
-        event.sender.send('screen:selection-error', { message: 'مصدر الشاشة لم يعد متاحاً. حدّث القائمة وحاول مرة ثانية.' });
-        return;
-      }
-      selectedDisplaySourceId = id;
-    } catch (error) {
-      event.sender.send('screen:selection-error', { message: error.message || 'تعذر اختيار مصدر الشاشة.' });
+  ipcMain.on('screen:select-source-sync', (event, sourceId) => {
+    if (sourceId === null) {
+      selectedDisplaySourceId = null;
+      event.returnValue = { ok: true };
+      return;
     }
+    const id = String(sourceId || '');
+    if (!cachedDisplaySourceIds.has(id)) {
+      event.returnValue = { ok: false, message: 'مصدر الشاشة لم يعد متاحاً. حدّث القائمة وحاول مرة ثانية.' };
+      return;
+    }
+    selectedDisplaySourceId = id;
+    event.returnValue = { ok: true };
   });
 
   ipcMain.handle('screen:get-cursor', () => {
