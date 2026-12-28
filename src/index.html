@@ -116,6 +116,16 @@
           <p class="settings-help">النموذج المدمج نصي ولا يحلل الصور. تحليل الصور يتطلب خادماً محلياً بنموذج يدعم الرؤية.</p>
         </section>
         <section class="settings-section">
+          <h3>إدارة موارد الجهاز</h3>
+          <label for="performanceModeInput">وضع الأداء</label>
+          <select id="performanceModeInput">
+            <option value="gaming">اللعب: أقل استهلاكاً وتحرير الذاكرة بعد كل رد</option>
+            <option value="balanced">متوازن: استخدام متوسط للمعالج والذاكرة</option>
+            <option value="work">العمل: سرعة أعلى مع استخدام موارد أكثر</option>
+          </select>
+          <p class="settings-help">وضع اللعب يُبقي مستمع «أبو حميد» الخفيف فقط أثناء الانتظار، ويوقف نموذج اللغة بعد انتهاء الرد لتحرير الذاكرة. لا يحجز التطبيق جزءاً ثابتاً من RAM، بل يتحكم بتشغيل النموذج وعدد خيوط المعالج وأولوية العملية.</p>
+        </section>
+        <section class="settings-section">
           <h3>الصوت والنداء</h3>
           <label class="check-row"><input id="wakeWordInput" type="checkbox"><span>تشغيل الاستماع لكلمة «أبو حميد» عند بدء التطبيق</span></label>
           <label class="check-row"><input id="speakRepliesInput" type="checkbox"><span>قراءة ردود المحادثات الكتابية بصوت مسموع</span></label>
