@@ -101,14 +101,14 @@ class LocalModelEngine:
         self.stop()
         raise LocalModelError("انتهت مهلة تشغيل النموذج. قد يكون التحميل بطيئاً على المعالج.")
 
-    def complete(self, user_text: str, screen_context: str = "") -> dict:
+    def complete(self, user_text: str, screen_context: str = "", system_prompt: str | None = None) -> dict:
         if not self.is_running():
             raise LocalModelError("شغّل العقل المحلي أولاً.")
         prompt = user_text.strip()
         if screen_context:
             prompt += "\n\nسياق النافذة الحالية من Windows UI Automation:\n" + screen_context[:9000]
         payload = {"model": "abu-humaid-local",
-                   "messages": [{"role": "system", "content": SYSTEM_PROMPT},
+                   "messages": [{"role": "system", "content": system_prompt or SYSTEM_PROMPT},
                                 {"role": "user", "content": prompt}],
                    "temperature": 0.1, "max_tokens": 600, "stream": False}
         request = urllib.request.Request(f"http://{HOST}:{PORT}/v1/chat/completions",
