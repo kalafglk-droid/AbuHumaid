@@ -141,7 +141,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('model:chat', async (_event, payload) => {
     const settings = readJson(settingsPath(), defaultSettings());
-    const baseUrl = String(settings.model.baseUrl || '').replace(/\\/+$/, '');
+    const baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
     if (!isLoopbackUrl(baseUrl)) throw new Error('رفض الاتصال: عنوان النموذج ليس محلياً.');
     if (!payload || !Array.isArray(payload.messages)) throw new Error('صيغة المحادثة غير صحيحة.');
     const messages = payload.messages.map((m) => ({ role: m.role, content: m.content }));
@@ -149,7 +149,7 @@ app.whenReady().then(() => {
     const images = [];
     for (const item of (payload.attachments || [])) {
       if (item.kind === 'text' && typeof item.text === 'string') {
-        extraText.push('\\n\\n[ملف مرفق: ' + item.name + ']\\n' + item.text);
+        extraText.push('\n\n[ملف مرفق: ' + item.name + ']\n' + item.text);
       } else if (item.kind === 'image' && typeof item.dataUrl === 'string') {
         images.push({ type: 'image_url', image_url: { url: item.dataUrl } });
       }
@@ -188,7 +188,7 @@ app.whenReady().then(() => {
       const content = data && data.choices && data.choices[0] && data.choices[0].message
         ? data.choices[0].message.content : null;
       if (typeof content === 'string') return { content };
-      if (Array.isArray(content)) return { content: content.map((p) => p.text || '').join('\\n') };
+      if (Array.isArray(content)) return { content: content.map((p) => p.text || '').join('\n') };
       throw new Error('النموذج لم يرجع نصاً قابلاً للعرض.');
     } catch (error) {
       if (error.name === 'AbortError') throw new Error('انتهت مهلة انتظار النموذج المحلي.');
