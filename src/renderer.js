@@ -1095,7 +1095,7 @@ async function startSeeHear(sourceInfo) {
   }
   state.seeHear.wasWakeActive = Boolean(state.voiceActive);
   const wakePausePromise = state.seeHear.wasWakeActive
-    ? window.abuHumaid.controlVoice('pause').catch(() => {})
+    ? window.abuHumaid.stopVoice().catch(() => {})
     : Promise.resolve();
   let displayStreamPromise;
   try {
@@ -1184,7 +1184,9 @@ async function stopSeeHear(message = 'تم إيقاف المشاهدة والا�
   $('watchSystemAudioLevel').style.width = '0%';
   if (watch.wasWakeActive) {
     watch.wasWakeActive = false;
-    await window.abuHumaid.controlVoice('resume').catch(() => {});
+    if (state.settings?.speech?.wakeWordEnabled) {
+      await setWakeWordEnabled(true, false);
+    }
   }
   if (message) setWatchStatus(message);
 }
