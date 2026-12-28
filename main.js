@@ -78,7 +78,12 @@ function defaultSettings() {
   return {
     model: { baseUrl: 'http://127.0.0.1:1234/v1', name: 'AbuHumaid', temperature: 0.7 },
     speech: { wakeWordEnabled: false, speakReplies: false, locale: 'ar-JO' },
-    appearance: { theme: 'dark', sidebarCollapsed: false },
+    appearance: {
+      theme: 'dark', sidebarCollapsed: false,
+      appBackgroundDataUrl: null, chatBackgroundDataUrl: null,
+      panelOpacity: 0.92, chatOverlayOpacity: 0.84,
+      backgroundBlur: 0, gradient: 'forest', animatedBackground: false
+    },
     performance: { mode: 'balanced' }
   };
 }
@@ -484,6 +489,21 @@ app.whenReady().then(() => {
     if (!['gaming', 'balanced', 'work'].includes(next.performance.mode)) {
       throw new Error('وضع الأداء غير معروف.');
     }
+    const imageDataUrlPattern = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+    for (const key of ['appBackgroundDataUrl', 'chatBackgroundDataUrl']) {
+      const value = next.appearance[key];
+      if (value !== null && value !== undefined &&
+          (typeof value !== 'string' || value.length > 6 * 1024 * 1024 || !imageDataUrlPattern.test(value))) {
+        throw new Error('ملف الخلفية غير صالح أو حجمه أكبر من المسموح.');
+      }
+    }
+    if (!['forest', 'ocean', 'violet', 'sunset', 'none'].includes(next.appearance.gradient)) {
+      throw new Error('تدرج الخلفية غير معروف.');
+    }
+    next.appearance.panelOpacity = Math.max(0.65, Math.min(1, Number(next.appearance.panelOpacity ?? 0.92)));
+    next.appearance.chatOverlayOpacity = Math.max(0.45, Math.min(0.96, Number(next.appearance.chatOverlayOpacity ?? 0.84)));
+    next.appearance.backgroundBlur = Math.max(0, Math.min(20, Number(next.appearance.backgroundBlur ?? 0)));
+    next.appearance.animatedBackground = Boolean(next.appearance.animatedBackground);
     if (next.model.baseUrl && !isLoopbackUrl(next.model.baseUrl)) {
       throw new Error('عنوان النموذج يجب أن يكون محلياً على هذا الجهاز (127.0.0.1 أو localhost).');
     }
@@ -600,6 +620,25 @@ app.whenReady().then(() => {
   ipcMain.handle('voice:start', () => startVoiceAgent());
   ipcMain.handle('voice:stop', () => stopVoiceAgent());
   ipcMain.handle('voice:control', (_event, command) => controlVoiceAgent(command));
+
+  ipcMain.handle('files:pick-background', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'اختيار خلفية',
+      properties: ['openFile'],
+      filters: [{ name: 'صور', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    const filePath = result.filePaths[0];
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size > 4 * 1024 * 1024) {
+      throw new Error('اختر صورة حجمها 4MB أو أقل.');
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    const mime = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }[ext];
+    if (!mime) throw new Error('نوع الصورة غير مدعوم.');
+    const base64 = fs.readFileSync(filePath).toString('base64');
+    return { name: path.basename(filePath), dataUrl: 'data:' + mime + ';base64,' + base64 };
+  });
 
   ipcMain.handle('files:pick', async () => {
     const result = await dialog.showOpenDialog(mainWindow, {
