@@ -24,6 +24,12 @@ npm install
 npm start
 ```
 
+فحص نحوي سريع للمصدر:
+
+```powershell
+npm run check
+```
+
 إنشاء مثبّت Windows:
 
 ```powershell
