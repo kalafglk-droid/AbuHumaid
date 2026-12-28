@@ -307,7 +307,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   inset: -24px;
   z-index: 0;
   pointer-events: none;
-  background-image: var(--app-bg-gradient), var(--app-bg-image);
+  background-image: var(--app-bg-image), var(--app-bg-gradient);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -325,7 +325,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   content: "";
   position: absolute;
   inset: -22px;
-  z-index: -1;
+  z-index: 0;
   pointer-events: none;
   background-image:
     linear-gradient(rgba(16,17,20,var(--chat-overlay-opacity)), rgba(16,17,20,var(--chat-overlay-opacity))),
@@ -337,6 +337,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   filter: blur(var(--background-blur));
   transform: scale(1.03);
 }
+.chat-area > * { position: relative; z-index: 1; }
 .messages { position: relative; z-index: 1; }
 .app-shell.animated-background::before,
 .app-shell.animated-background .chat-area::before {
