@@ -3,7 +3,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 
 let mainWindow;
 let dataDirectory;
@@ -185,6 +185,22 @@ async function executeAllowedAction(action) {
     if (!query) return { success: false, message: 'عبارة البحث فارغة.' };
     await shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(query));
     return { success: true, message: 'تم فتح البحث عن: ' + query };
+  }
+  if (action.type === 'volume') {
+    const virtualKey = {
+      up: 0xAF,
+      down: 0xAE,
+      mute: 0xAD
+    }[String(action.direction || '').toLowerCase()];
+    if (!virtualKey) return { success: false, message: 'اتجاه التحكم بالصوت غير معروف.' };
+    const script = "$s=New-Object -ComObject WScript.Shell; $s.SendKeys([char]" + virtualKey + ")";
+    return await new Promise((resolve) => {
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script],
+        { windowsHide: true, timeout: 5000 }, (error) => {
+          if (error) resolve({ success: false, message: 'تعذر التحكم بمستوى الصوت.' });
+          else resolve({ success: true, message: 'تم تنفيذ أمر مستوى الصوت.' });
+        });
+    });
   }
   if (action.type === 'open_folder') {
     const factory = ALLOWED_FOLDERS[String(action.folder || '').toLowerCase()];
