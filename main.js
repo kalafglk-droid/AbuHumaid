@@ -477,7 +477,7 @@ app.whenReady().then(() => {
   dataDirectory = resolveDataDirectory();
 
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
-    const isAppWindow = Boolean(mainWindow && webContents.id === mainWindow.webContents.id);
+    const isAppWindow = Boolean(mainWindow && webContents && webContents.id === mainWindow.webContents.id);
     if (isAppWindow && (permission === 'media' || permission === 'display-capture')) {
       return callback(true);
     }
