@@ -192,14 +192,15 @@ def main() -> int:
                         pass
                     continue
 
+                if session_active and last_utterance_at and time.monotonic() - last_utterance_at > SESSION_TIMEOUT_SECONDS:
+                    session_active = False
+                    wake_in_current_utterance = False
+                    recognizer = KaldiRecognizer(model, SAMPLE_RATE)
+                    emit("status", status="listening", message="انتهت جلسة الحديث، أبو حميد عاد ينتظر النداء")
+
                 try:
                     audio_data = audio_queue.get(timeout=0.2)
                 except queue.Empty:
-                    if session_active and last_utterance_at and time.monotonic() - last_utterance_at > SESSION_TIMEOUT_SECONDS:
-                        session_active = False
-                        wake_in_current_utterance = False
-                        recognizer = KaldiRecognizer(model, SAMPLE_RATE)
-                        emit("status", status="listening", message="انتهت جلسة الحديث، أبو حميد عاد ينتظر النداء")
                     continue
 
                 if recognizer.AcceptWaveform(audio_data):
@@ -238,11 +239,15 @@ def main() -> int:
 
                     recognizer = KaldiRecognizer(model, SAMPLE_RATE)
                 else:
+                    try:
+                        partial = json.loads(recognizer.PartialResult()).get("partial", "")
+                    except Exception:
+                        partial = ""
+
+                    if session_active and partial.strip():
+                        last_utterance_at = time.monotonic()
+
                     if not session_active:
-                        try:
-                            partial = json.loads(recognizer.PartialResult()).get("partial", "")
-                        except Exception:
-                            partial = ""
                         if find_wake_tail(partial) is not None:
                             session_active = True
                             wake_in_current_utterance = True
