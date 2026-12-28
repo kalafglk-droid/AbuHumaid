@@ -363,6 +363,11 @@ async function initialize() {
 }
 
 $('newChatButton').addEventListener('click', createThread);
+$('expandSidebarButton').addEventListener('click', async () => {
+  state.settings.appearance.sidebarCollapsed = false;
+  document.getElementById('appShell').classList.remove('sidebar-collapsed');
+  await window.abuHumaid.saveSettings({ appearance: { sidebarCollapsed: false } });
+});
 $('collapseButton').addEventListener('click', async () => {
   state.settings.appearance.sidebarCollapsed = !state.settings.appearance.sidebarCollapsed;
   document.getElementById('appShell').classList.toggle('sidebar-collapsed', state.settings.appearance.sidebarCollapsed);
