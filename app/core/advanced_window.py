@@ -40,6 +40,7 @@ class AdvancedWindow:
         self.busy, self.settings = False, load_settings()
         self._ui()
         self.win.protocol("WM_DELETE_WINDOW", self.close)
+        self.win.bind("<Destroy>", self._on_destroy)
         self.win.after(200, self._poll)
 
     def _button(self, parent, label, command, accent=False):
@@ -257,6 +258,10 @@ class AdvancedWindow:
             pass
         if self.win.winfo_exists():
             self.win.after(200, self._poll)
+
+    def _on_destroy(self, event):
+        if event.widget is self.win:
+            self.engine.stop()
 
     def close(self):
         self.engine.stop()
