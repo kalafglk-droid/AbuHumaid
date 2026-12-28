@@ -393,9 +393,9 @@ async function ensureModelServer(settings) {
   const modelName = settings.model.name || 'AbuHumaid';
   const mode = currentPerformanceMode(settings);
   const profile = {
-    gaming: { threads: 1, context: 2048, batch: 256, ubatch: 64, priority: 12 },
-    balanced: { threads: 2, context: 3072, batch: 384, ubatch: 96, priority: 8 },
-    work: { threads: 4, context: 4096, batch: 512, ubatch: 128, priority: 0 }
+    gaming: { threads: 1, context: 2048, batch: 256, ubatch: 64, priority: os.constants.priority.PRIORITY_LOW },
+    balanced: { threads: 2, context: 3072, batch: 384, ubatch: 96, priority: os.constants.priority.PRIORITY_BELOW_NORMAL },
+    work: { threads: 4, context: 4096, batch: 512, ubatch: 128, priority: os.constants.priority.PRIORITY_NORMAL }
   }[mode];
 
   emitModelEvent({ event: 'status', status: 'starting', message: 'تشغيل نموذج أبو حميد على المعالج' });
@@ -484,12 +484,10 @@ app.whenReady().then(() => {
     if (!['gaming', 'balanced', 'work'].includes(next.performance.mode)) {
       throw new Error('وضع الأداء غير معروف.');
     }
-    if (currentPerformanceMode(current) !== currentPerformanceMode(next)) {
-      stopModelServer();
-    }
     if (next.model.baseUrl && !isLoopbackUrl(next.model.baseUrl)) {
       throw new Error('عنوان النموذج يجب أن يكون محلياً على هذا الجهاز (127.0.0.1 أو localhost).');
     }
+    if (currentPerformanceMode(current) !== currentPerformanceMode(next)) stopModelServer();
     writeJson(settingsPath(), next);
     return next;
   });
