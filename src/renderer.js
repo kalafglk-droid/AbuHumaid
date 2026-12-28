@@ -8,7 +8,9 @@ const state = {
   attachments: [],
   quoteContext: '',
   busy: false,
-  recognition: null
+  recognition: null,
+  voiceActive: false,
+  voiceUnsubscribe: null
 };
 
 function makeId() {
@@ -178,19 +180,109 @@ function buildModelMessages(thread) {
     }));
 }
 
-function speak(text) {
-  if (!state.settings || !state.settings.speech.speakReplies || !('speechSynthesis' in window)) return;
+
+function updateVoiceUi(message) {
+  const active = state.voiceActive;
+  $('wakeToggleButton').classList.toggle('active', active);
+  $('wakeToggleLabel').textContent = active ? 'إيقاف النداء' : 'تفعيل النداء';
+  $('voiceStatus').classList.toggle('active', active);
+  $('voiceStatus').querySelector('.status-dot').classList.toggle('active', active);
+  $('voiceStatus').lastChild.textContent = ' ' + (message || (active ? 'أبو حميد ينتظر النداء' : 'الاستماع متوقف'));
+}
+
+async function setWakeWordEnabled(enabled, persist = true) {
+  if (persist && state.settings) {
+    state.settings = await window.abuHumaid.saveSettings({ speech: { wakeWordEnabled: enabled } });
+  }
+  if (enabled) {
+    state.voiceActive = true;
+    $('wakeToggleButton').disabled = true;
+    updateVoiceUi('تجهيز محرك الصوت...');
+    try {
+      await window.abuHumaid.startVoice();
+    } catch (error) {
+      state.voiceActive = false;
+      $('wakeToggleButton').disabled = false;
+      updateVoiceUi('تعذر تشغيل الاستماع');
+      toast('تعذر تشغيل استماع أبو حميد: ' + error.message);
+      if (state.settings) {
+        state.settings.speech.wakeWordEnabled = false;
+        await window.abuHumaid.saveSettings({ speech: { wakeWordEnabled: false } }).catch(() => {});
+      }
+    }
+  } else {
+    state.voiceActive = false;
+    $('wakeToggleButton').disabled = false;
+    updateVoiceUi('الاستماع متوقف');
+    await window.abuHumaid.stopVoice();
+  }
+  if ($('wakeWordInput')) $('wakeWordInput').checked = Boolean(state.settings?.speech?.wakeWordEnabled);
+}
+
+async function handleVoiceEvent(payload) {
+  if (!payload || typeof payload !== 'object') return;
+  if (payload.event === 'download') {
+    const percent = Number.isFinite(payload.percent) ? payload.percent + '%' : '...';
+    updateVoiceUi('تنزيل نموذج الصوت ' + percent);
+    return;
+  }
+  if (payload.event === 'status') {
+    state.voiceActive = payload.status !== 'stopped';
+    $('wakeToggleButton').disabled = false;
+    updateVoiceUi(payload.message || '');
+    return;
+  }
+  if (payload.event === 'wake') {
+    state.voiceActive = true;
+    updateVoiceUi('تفضل، أنا معك');
+    return;
+  }
+  if (payload.event === 'utterance') {
+    const utterance = String(payload.text || '').trim();
+    if (!utterance || state.busy) return;
+    await window.abuHumaid.controlVoice('pause');
+    updateVoiceUi('أبو حميد يعالج كلامك...');
+    $('promptInput').value = utterance;
+    await sendMessage({ voice: true });
+    return;
+  }
+  if (payload.event === 'session_end') {
+    updateVoiceUi('انتهت المحادثة، أبو حميد عاد ينتظر النداء');
+    return;
+  }
+  if (payload.event === 'error') {
+    state.voiceActive = false;
+    $('wakeToggleButton').disabled = false;
+    updateVoiceUi('تعذر تشغيل الصوت');
+    toast(payload.message || 'حدث خطأ في محرك الصوت.');
+    if (state.settings) {
+      state.settings.speech.wakeWordEnabled = false;
+      await window.abuHumaid.saveSettings({ speech: { wakeWordEnabled: false } }).catch(() => {});
+    }
+  }
+}
+
+function speak(text, options = {}) {
+  const force = Boolean(options.force);
+  const onEnd = typeof options.onEnd === 'function' ? options.onEnd : () => {};
+  if ((!force && (!state.settings || !state.settings.speech.speakReplies)) || !('speechSynthesis' in window)) {
+    onEnd();
+    return;
+  }
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = state.settings.speech.locale || 'ar-JO';
+  utterance.lang = state.settings?.speech?.locale || 'ar-JO';
   const voices = window.speechSynthesis.getVoices();
   const preferred = voices.find((voice) => voice.lang.toLowerCase().startsWith('ar'));
   if (preferred) utterance.voice = preferred;
+  utterance.onend = onEnd;
+  utterance.onerror = onEnd;
   window.speechSynthesis.speak(utterance);
 }
 
-async function sendMessage() {
+async function sendMessage(options = {}) {
   if (state.busy) return;
+  const voiceInput = Boolean(options.voice);
   const text = $('promptInput').value.trim();
   if (!text && !state.attachments.length) return;
   let thread = activeThread();
@@ -228,7 +320,7 @@ async function sendMessage() {
     thread.updatedAt = new Date().toISOString();
     await persistHistory();
     renderAll();
-    speak(answer);
+    speak(answer, { force: voiceInput, onEnd: () => { if (voiceInput) window.abuHumaid.controlVoice('resume').catch(() => {}); } });
   } catch (error) {
     thread.messages.push({
       id: makeId(), role: 'assistant',
@@ -237,6 +329,7 @@ async function sendMessage() {
     });
     await persistHistory();
     renderAll();
+    if (voiceInput) speak('واجهت مشكلة: ' + error.message, { force: true, onEnd: () => window.abuHumaid.controlVoice('resume').catch(() => {}) });
   } finally {
     setBusy(false);
     $('promptInput').focus();
@@ -267,8 +360,10 @@ function startDictation() {
     try { state.recognition.stop(); } catch {}
     state.recognition = null;
     $('micButton').classList.remove('recording');
+    if (state.voiceActive) window.abuHumaid.controlVoice('resume').catch(() => {});
     return;
   }
+  if (state.voiceActive) window.abuHumaid.controlVoice('pause').catch(() => {});
   const recognition = new Recognition();
   recognition.lang = state.settings?.speech?.locale || 'ar-JO';
   recognition.continuous = false;
@@ -302,6 +397,7 @@ function autoGrowInput() {
 function openSettings() {
   $('modelUrlInput').value = state.settings.model.baseUrl;
   $('modelNameInput').value = state.settings.model.name;
+  $('wakeWordInput').checked = Boolean(state.settings.speech.wakeWordEnabled);
   $('speakRepliesInput').checked = Boolean(state.settings.speech.speakReplies);
   $('speechLocaleInput').value = state.settings.speech.locale || 'ar-JO';
   $('settingsDataLocation').textContent = state.info?.dataDirectory || 'غير معروف';
@@ -317,11 +413,13 @@ async function saveSettings() {
         name: $('modelNameInput').value.trim() || 'local-model'
       },
       speech: {
+        wakeWordEnabled: $('wakeWordInput').checked,
         speakReplies: $('speakRepliesInput').checked,
         locale: $('speechLocaleInput').value
       }
     });
     state.settings = next;
+    await setWakeWordEnabled(Boolean(next.speech.wakeWordEnabled), false);
     $('settingsFeedback').textContent = 'تم الحفظ';
     toast('تم حفظ إعدادات أبو حميد.');
     renderAll();
@@ -357,6 +455,10 @@ async function initialize() {
     $('settingsDataLocation').textContent = state.info.dataDirectory;
     document.getElementById('appShell').classList.toggle('sidebar-collapsed', Boolean(state.settings.appearance.sidebarCollapsed));
     renderAll();
+    if (state.voiceUnsubscribe) state.voiceUnsubscribe();
+    state.voiceUnsubscribe = window.abuHumaid.onVoiceEvent(handleVoiceEvent);
+    updateVoiceUi('الاستماع متوقف');
+    if (state.settings.speech.wakeWordEnabled) await setWakeWordEnabled(true, false);
   } catch (error) {
     toast('حدث خطأ عند بدء أبو حميد: ' + error.message);
   }
@@ -383,6 +485,7 @@ $('saveSettingsButton').addEventListener('click', saveSettings);
 $('attachButton').addEventListener('click', chooseAttachments);
 $('micButton').addEventListener('click', startDictation);
 $('sendButton').addEventListener('click', sendMessage);
+$('wakeToggleButton').addEventListener('click', () => setWakeWordEnabled(!state.voiceActive));
 $('clearQuoteButton').addEventListener('click', () => { state.quoteContext = ''; renderQuote(); });
 $('promptInput').addEventListener('input', autoGrowInput);
 $('promptInput').addEventListener('keydown', (event) => {
