@@ -80,6 +80,7 @@ function defaultSettings() {
   return {
     model: { baseUrl: 'http://127.0.0.1:1234/v1', name: 'AbuHumaid', temperature: 0.7 },
     vision: { baseUrl: '', name: '' },
+    vision: { baseUrl: '', name: '' },
     speech: { wakeWordEnabled: false, speakReplies: false, locale: 'ar-JO' },
     appearance: {
       theme: 'dark', sidebarCollapsed: false,
@@ -629,7 +630,7 @@ app.whenReady().then(() => {
     const next = {
       ...current, ...partial,
       model: { ...current.model, ...(partial && partial.model ? partial.model : {}) },
-      vision: { ...current.vision, ...(partial && partial.vision ? partial.vision : {}) },
+      vision: { baseUrl: '', name: '', ...current.vision, ...(partial && partial.vision ? partial.vision : {}) },
       speech: { ...current.speech, ...(partial && partial.speech ? partial.speech : {}) },
       appearance: { ...current.appearance, ...(partial && partial.appearance ? partial.appearance : {}) },
       performance: { mode: 'balanced', ...current.performance, ...(partial && partial.performance ? partial.performance : {}) }
@@ -827,11 +828,12 @@ app.whenReady().then(() => {
 
   ipcMain.handle('model:chat', async (_event, payload) => {
     const settings = readJson(settingsPath(), defaultSettings());
-    const usingBundledModel = await ensureModelServer(settings);
-    const baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
-    if (!isLoopbackUrl(baseUrl)) throw new Error('رفض الاتصال: عنوان النموذج ليس محلياً.');
     if (!payload || !Array.isArray(payload.messages)) throw new Error('صيغة المحادثة غير صحيحة.');
-    const messages = payload.messages.map((m) => ({ role: m.role, content: m.content }));
+
+    const messages = payload.messages.map((message) => ({
+      role: message.role,
+      content: message.content
+    }));
     const extraText = [];
     const images = [];
     for (const item of (payload.attachments || [])) {
@@ -841,40 +843,45 @@ app.whenReady().then(() => {
         images.push({ type: 'image_url', image_url: { url: item.dataUrl } });
       }
     }
+
     let usingBundledModel = false;
     let baseUrl = '';
     let modelName = '';
+    let temperature = Number(settings.model.temperature ?? 0.7);
 
     if (images.length && settings.vision && settings.vision.baseUrl) {
-      baseUrl = String(settings.vision.baseUrl).replace(/\\/+$/, '');
+      baseUrl = String(settings.vision.baseUrl).replace(/\/+$/, '');
       if (!isLoopbackUrl(baseUrl)) throw new Error('عنوان نموذج الرؤية يجب أن يكون محلياً.');
       if (!await isModelEndpointReady(baseUrl)) {
         throw new Error('خادم نموذج الرؤية غير متصل. شغّل نموذجاً محلياً يدعم الصور ثم أعد المحاولة.');
       }
       modelName = settings.vision.name || 'local-vision-model';
+      temperature = 0.2;
     } else {
       usingBundledModel = await ensureModelServer(settings);
-      baseUrl = String(settings.model.baseUrl || '').replace(/\\/+$/, '');
+      baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
       if (!isLoopbackUrl(baseUrl)) throw new Error('رفض الاتصال: عنوان النموذج ليس محلياً.');
       modelName = settings.model.name || 'AbuHumaid';
       if (usingBundledModel && images.length) {
         if (currentPerformanceMode(settings) === 'gaming') stopModelServer();
-        throw new Error('النموذج المدمج في أبو حميد نصي ولا يحلل الصور. أضف عنوان خادم نموذج رؤية محلياً في إعدادات الرؤية لتفعيل تحليل الشاشة والصور.');
+        throw new Error('النموذج المدمج في أبو حميد نصي ولا يحلل الصور. لإضافة تحليل الشاشة والصور، اربط خادم نموذج رؤية محلياً من إعدادات الرؤية.');
       }
     }
 
-    const lastUserIndex = messages.map((m) => m.role).lastIndexOf('user');
+    const lastUserIndex = messages.map((message) => message.role).lastIndexOf('user');
     if (lastUserIndex >= 0 && (extraText.length || images.length)) {
       const textPart = String(messages[lastUserIndex].content || '') + extraText.join('');
       messages[lastUserIndex].content = images.length
-        ? [{ type: 'text', text: textPart }, ...images] : textPart;
+        ? [{ type: 'text', text: textPart }, ...images]
+        : textPart;
     }
+
     const memoryContext = readMemoryStore().items
       .slice(0, 15)
       .map((item, index) => (index + 1) + '. [' + item.category + '] ' + item.title + ': ' + item.content.slice(0, 240))
       .join('\n');
 
-    if (!messages.some((m) => m.role === 'system')) {
+    if (!messages.some((message) => message.role === 'system')) {
       messages.unshift({
         role: 'system',
         content: [
@@ -906,7 +913,7 @@ app.whenReady().then(() => {
         body: JSON.stringify({
           model: modelName,
           messages,
-          temperature: Number(settings.model.temperature ?? 0.7),
+          temperature,
           stream: false,
           response_format: { type: 'json_object' }
         }),
@@ -915,21 +922,27 @@ app.whenReady().then(() => {
       const raw = await response.text();
       if (!response.ok) throw new Error('خادم النموذج أعاد ' + response.status + ': ' + raw.slice(0, 500));
       let data;
-      try { data = JSON.parse(raw); } catch { throw new Error('استجابة خادم النموذج ليست JSON صالحاً.'); }
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        throw new Error('استجابة خادم النموذج ليست JSON صالحاً.');
+      }
       const rawContent = data && data.choices && data.choices[0] && data.choices[0].message
-        ? data.choices[0].message.content : null;
+        ? data.choices[0].message.content
+        : null;
       const rawText = typeof rawContent === 'string'
         ? rawContent
-        : Array.isArray(rawContent) ? rawContent.map((p) => p.text || '').join('\n') : '';
+        : Array.isArray(rawContent) ? rawContent.map((part) => part.text || '').join('\n') : '';
       if (!rawText) throw new Error('النموذج لم يرجع نصاً قابلاً للعرض.');
 
       const envelope = parseAssistantEnvelope(rawText);
       const actionResults = [];
-      for (const action of envelope.actions) actionResults.push(await executeAllowedAction(action));
+      for (const action of envelope.actions) {
+        actionResults.push(await executeAllowedAction(action));
+      }
       const confirmed = actionResults.filter((item) => item.success).map((item) => '✓ ' + item.message);
       const rejected = actionResults.filter((item) => !item.success).map((item) => '• ' + item.message);
       const responseText = [envelope.reply, ...confirmed, ...rejected].filter(Boolean).join('\n');
-      if (usingBundledModel && currentPerformanceMode(settings) === 'gaming') stopModelServer();
       return { content: responseText || rawText, actions: actionResults };
     } catch (error) {
       if (error.name === 'AbortError') throw new Error('انتهت مهلة انتظار النموذج المحلي.');
