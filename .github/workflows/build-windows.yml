@@ -1,0 +1,47 @@
+name: Build Windows installer
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller==6.11.1
+
+      - name: Build application folder
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name AbuHumaid --paths app app/main.py
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build Setup.exe
+        shell: cmd
+        run: >-
+          "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          installer\AbuHumaid.iss
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: AbuHumaid-Setup
+          path: artifacts/AbuHumaid-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 30
