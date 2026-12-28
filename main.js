@@ -3,6 +3,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawn } = require('node:child_process');
 
 let mainWindow;
 let dataDirectory;
@@ -326,7 +327,7 @@ app.whenReady().then(() => {
           'أضف actions فقط عندما يكون طلب المستخدم واضحاً ويحتاج تنفيذ إجراء. في المحادثة العادية اجعل actions مصفوفة فارغة.',
           'لا تخترع أسماء مواقع أو برامج أو إجراءات. لا تطلب ولا تنفذ أوامر shell أو PowerShell أو CMD. لا تحذف ملفات، ولا ترسل رسائل، ولا تشتري، ولا تغيّر إعدادات حساسة.',
           'لا تقل إن الإجراء نجح؛ التطبيق سيخبرك بنتيجة التنفيذ بعد التحقق.'
-        ].join('\\n')
+        ].join('\n')
       });
     }
 
