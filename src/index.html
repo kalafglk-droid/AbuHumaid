@@ -57,6 +57,7 @@
           <button class="watch-button" id="watchButton" title="شوف واسمع الشاشة والصوت">
             <span>◉</span> شوف واسمع
           </button>
+          <div class="update-actions"><span id="updateStatus">التحديثات غير مهيأة</span><button class="update-button" id="updateButton">تحقق من التحديثات</button></div>
           <button class="icon-button memory-mobile" id="memoryMobileButton" title="الذاكرة" aria-label="الذاكرة">◇</button>
           <button class="icon-button settings-mobile" id="settingsMobileButton" title="الإعدادات" aria-label="الإعدادات">⚙</button>
         </div>
@@ -177,6 +178,12 @@
           </div>
           <label class="check-row"><input id="animatedBackgroundInput" type="checkbox"><span>تحريك الخلفيات ببطء</span></label>
           <p class="settings-help">يمكنك وضع صورة مختلفة للتطبيق والمحادثة، مع تغيير التدرج والشفافية والضبابية. تُحفظ الصور والإعدادات محلياً على جهازك.</p>
+        </section>
+        <section class="settings-section update-settings">
+          <h3>التحديث من داخل التطبيق</h3>
+          <label for="updateServerUrlInput">رابط خادم التحديث المستقل</label>
+          <input id="updateServerUrlInput" type="url" spellcheck="false" placeholder="https://your-domain.example/abu-humaid/">
+          <p class="settings-help">أدخل هذا الرابط مرة واحدة بعد تجهيز استضافة HTTPS مستقلة. سيقرأ أبو حميد ملف latest.yml وملف Setup من هذا الخادم، ويتحقق من سلامة الحزمة ثم ينزّلها ويثبتها من داخل التطبيق. التطبيق لا يتصل بـGitHub ولا يحتاج Token. رابط الاستضافة غير محدد حتى الآن.</p>
         </section>
         <section class="settings-section">
           <h3>التخزين</h3>
