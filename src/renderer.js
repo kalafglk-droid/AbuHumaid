@@ -12,7 +12,10 @@ const state = {
   voiceActive: false,
   voiceUnsubscribe: null,
   modelReady: false,
-  modelUnsubscribe: null
+  modelUnsubscribe: null,
+  memories: [],
+  memorySuggestions: [],
+  editingMemoryId: null
 };
 
 function makeId() {
@@ -456,6 +459,215 @@ async function saveSettings() {
   }
 }
 
+
+async function loadMemories() {
+  const store = await window.abuHumaid.getMemories();
+  state.memories = Array.isArray(store.items) ? store.items : [];
+  renderMemories();
+}
+
+function clearMemoryEditor() {
+  state.editingMemoryId = null;
+  $('memoryNameInput').value = '';
+  $('memoryCategoryInput').value = 'عام';
+  $('memoryContentInput').value = '';
+  $('memoryEditorTitle').textContent = 'إضافة ذكرى';
+  $('saveMemoryButton').textContent = 'حفظ الذكرى';
+  $('cancelMemoryEditButton').classList.add('hidden');
+  $('memoryEditorFeedback').textContent = '';
+}
+
+function openMemoryModal() {
+  clearMemoryEditor();
+  state.memorySuggestions = [];
+  renderMemorySuggestions();
+  $('memoryModal').classList.remove('hidden');
+  loadMemories().catch((error) => toast('تعذر تحميل الذاكرة: ' + error.message));
+}
+
+function renderMemories() {
+  const container = $('memoryList');
+  container.replaceChildren();
+  const query = $('memorySearchInput').value.trim().toLowerCase();
+  const filtered = state.memories.filter((item) => {
+    const text = [item.title, item.category, item.content].join(' ').toLowerCase();
+    return !query || text.includes(query);
+  });
+  $('memoryCount').textContent = state.memories.length + ' ذكرى';
+
+  if (!filtered.length) {
+    const empty = document.createElement('div');
+    empty.className = 'memory-empty';
+    empty.textContent = query ? 'لا توجد نتيجة مطابقة.' : 'لا توجد ذكريات محفوظة بعد.';
+    container.appendChild(empty);
+    return;
+  }
+
+  for (const item of filtered) {
+    const card = document.createElement('article');
+    card.className = 'memory-card';
+    const head = document.createElement('div');
+    head.className = 'memory-card-head';
+    const titleGroup = document.createElement('div');
+    titleGroup.className = 'memory-card-title';
+    const title = document.createElement('strong');
+    title.textContent = item.title;
+    const category = document.createElement('span');
+    category.className = 'memory-category';
+    category.textContent = item.category || 'عام';
+    titleGroup.append(title, category);
+    head.appendChild(titleGroup);
+
+    const content = document.createElement('div');
+    content.className = 'memory-card-content';
+    content.textContent = item.content;
+
+    const actions = document.createElement('div');
+    actions.className = 'memory-card-actions';
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.textContent = 'تعديل';
+    edit.addEventListener('click', () => {
+      state.editingMemoryId = item.id;
+      $('memoryNameInput').value = item.title;
+      $('memoryCategoryInput').value = item.category || 'عام';
+      $('memoryContentInput').value = item.content;
+      $('memoryEditorTitle').textContent = 'تعديل ذكرى';
+      $('saveMemoryButton').textContent = 'حفظ التعديلات';
+      $('cancelMemoryEditButton').classList.remove('hidden');
+      $('memoryEditorFeedback').textContent = '';
+      $('memoryNameInput').focus();
+    });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'danger';
+    remove.textContent = 'حذف';
+    remove.addEventListener('click', async () => {
+      if (!window.confirm('تحذف هذه الذكرى نهائياً؟')) return;
+      try {
+        const store = await window.abuHumaid.deleteMemory(item.id);
+        state.memories = Array.isArray(store.items) ? store.items : [];
+        if (state.editingMemoryId === item.id) clearMemoryEditor();
+        renderMemories();
+        toast('تم حذف الذكرى.');
+      } catch (error) {
+        toast('تعذر حذف الذكرى: ' + error.message);
+      }
+    });
+    actions.append(edit, remove);
+    card.append(head, content, actions);
+    container.appendChild(card);
+  }
+}
+
+function renderMemorySuggestions() {
+  const container = $('memorySuggestions');
+  container.replaceChildren();
+  if (!state.memorySuggestions.length) {
+    const empty = document.createElement('div');
+    empty.className = 'memory-empty';
+    empty.textContent = 'لا توجد اقتراحات حالياً.';
+    container.appendChild(empty);
+    return;
+  }
+
+  state.memorySuggestions.forEach((item, index) => {
+    const card = document.createElement('article');
+    card.className = 'memory-suggestion-card';
+    const title = document.createElement('strong');
+    title.textContent = item.title;
+    const category = document.createElement('span');
+    category.className = 'memory-category';
+    category.textContent = item.category || 'عام';
+    const content = document.createElement('div');
+    content.className = 'memory-card-content';
+    content.textContent = item.content;
+    const actions = document.createElement('div');
+    actions.className = 'memory-card-actions';
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'save-suggestion';
+    save.textContent = 'احفظ الذكرى';
+    save.addEventListener('click', async () => {
+      save.disabled = true;
+      try {
+        const store = await window.abuHumaid.saveMemory(item);
+        state.memories = Array.isArray(store.items) ? store.items : [];
+        state.memorySuggestions.splice(index, 1);
+        renderMemories();
+        renderMemorySuggestions();
+        toast('تم حفظ الذكرى بموافقتك.');
+      } catch (error) {
+        save.disabled = false;
+        toast('تعذر حفظ الاقتراح: ' + error.message);
+      }
+    });
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.textContent = 'تجاهل';
+    dismiss.addEventListener('click', () => {
+      state.memorySuggestions.splice(index, 1);
+      renderMemorySuggestions();
+    });
+    actions.append(save, dismiss);
+    card.append(title, category, content, actions);
+    container.appendChild(card);
+  });
+}
+
+async function saveMemoryEditor() {
+  const payload = {
+    id: state.editingMemoryId,
+    title: $('memoryNameInput').value.trim(),
+    category: $('memoryCategoryInput').value.trim() || 'عام',
+    content: $('memoryContentInput').value.trim()
+  };
+  if (!payload.title || !payload.content) {
+    $('memoryEditorFeedback').textContent = 'أدخل العنوان والمعلومة أولاً.';
+    return;
+  }
+  try {
+    const store = await window.abuHumaid.saveMemory(payload);
+    state.memories = Array.isArray(store.items) ? store.items : [];
+    clearMemoryEditor();
+    renderMemories();
+    toast('تم حفظ الذكرى على جهازك.');
+  } catch (error) {
+    $('memoryEditorFeedback').textContent = error.message;
+  }
+}
+
+async function suggestMemories() {
+  const thread = activeThread();
+  if (!thread || !thread.messages.length) {
+    toast('ابدأ محادثة أولاً حتى أستطيع اقتراح ذكريات منها.');
+    return;
+  }
+  const button = $('suggestMemoriesButton');
+  button.disabled = true;
+  button.textContent = 'أبو حميد يراجع المحادثة...';
+  $('memorySuggestions').replaceChildren();
+  const loading = document.createElement('div');
+  loading.className = 'memory-empty';
+  loading.textContent = 'أراجع المحادثة لاستخراج المعلومات الثابتة فقط...';
+  $('memorySuggestions').appendChild(loading);
+  try {
+    const result = await window.abuHumaid.suggestMemories(thread.messages);
+    state.memorySuggestions = Array.isArray(result.suggestions) ? result.suggestions : [];
+    renderMemorySuggestions();
+    if (!state.memorySuggestions.length) toast('لم أجد معلومات مناسبة للحفظ في هذه المحادثة.');
+  } catch (error) {
+    $('memorySuggestions').replaceChildren();
+    const failed = document.createElement('div');
+    failed.className = 'memory-empty';
+    failed.textContent = error.message;
+    $('memorySuggestions').appendChild(failed);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'اقتراح ذكريات من المحادثة';
+  }
+}
+
 function handleSelection() {
   const selection = window.getSelection();
   if (!selection || !selection.toString().trim()) return;
@@ -507,6 +719,16 @@ $('collapseButton').addEventListener('click', async () => {
 });
 $('settingsButton').addEventListener('click', openSettings);
 $('settingsMobileButton').addEventListener('click', openSettings);
+$('memoryButton').addEventListener('click', openMemoryModal);
+$('memoryMobileButton').addEventListener('click', openMemoryModal);
+$('closeMemoryButton').addEventListener('click', () => $('memoryModal').classList.add('hidden'));
+$('memoryModal').addEventListener('click', (event) => {
+  if (event.target === $('memoryModal')) $('memoryModal').classList.add('hidden');
+});
+$('saveMemoryButton').addEventListener('click', saveMemoryEditor);
+$('cancelMemoryEditButton').addEventListener('click', clearMemoryEditor);
+$('suggestMemoriesButton').addEventListener('click', suggestMemories);
+$('memorySearchInput').addEventListener('input', renderMemories);
 $('closeSettingsButton').addEventListener('click', () => $('settingsModal').classList.add('hidden'));
 $('settingsModal').addEventListener('click', (event) => {
   if (event.target === $('settingsModal')) $('settingsModal').classList.add('hidden');
