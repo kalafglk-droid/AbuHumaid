@@ -127,9 +127,8 @@ function stopVoiceAgent() {
   const current = voiceProcess;
   if (!current) return { stopped: true };
   try { if (current.stdin.writable) current.stdin.write('stop\n'); } catch {}
-  setTimeout(() => {
-    if (!current.killed) { try { current.kill(); } catch {} }
-  }, 1800);
+  try { current.kill(); } catch {}
+  if (voiceProcess === current) voiceProcess = null;
   return { stopped: true };
 }
 
@@ -336,6 +335,7 @@ app.whenReady().then(() => {
           'تحدث بالعربية الطبيعية وبلهجة أردنية قريبة عندما يناسب السياق. كن مباشراً.',
           'أنت قادر على تنفيذ عدد محدود من إجراءات Windows عبر أدوات آمنة. عندما يطلب المستخدم إجراءً واضحاً، أعد JSON صالحاً فقط بالشكل {"reply":"رد طبيعي قصير","actions":[]}.',
           'الأدوات المسموحة حصراً:',
+          '{"type":"volume","direction":"up|down|mute"}',
           '{"type":"open_website","site":"youtube|google|gmail|twitch|spotify"}',
           '{"type":"search_web","query":"عبارة البحث"}',
           '{"type":"open_app","name":"notepad|calculator|explorer|chrome|firefox|steam|discord"}',
