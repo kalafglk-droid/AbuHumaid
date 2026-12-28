@@ -10,7 +10,9 @@ const state = {
   busy: false,
   recognition: null,
   voiceActive: false,
-  voiceUnsubscribe: null
+  voiceUnsubscribe: null,
+  modelReady: false,
+  modelUnsubscribe: null
 };
 
 function makeId() {
@@ -166,7 +168,7 @@ function setBusy(value) {
   state.busy = value;
   $('sendButton').disabled = value;
   $('promptInput').disabled = value;
-  $('modelStatus').textContent = value ? 'أبو حميد يفكر...' : 'الاتصال بالنموذج يتم عند الإرسال';
+  $('modelStatus').textContent = value ? 'أبو حميد يفكر...' : (state.modelReady ? 'أبو حميد جاهز' : 'النموذج يعمل عند إرسال رسالة');
 }
 
 function buildModelMessages(thread) {
@@ -180,6 +182,26 @@ function buildModelMessages(thread) {
     }));
 }
 
+
+
+function handleModelEvent(payload) {
+  if (!payload || typeof payload !== 'object') return;
+  if (payload.event === 'download') {
+    const percent = Number.isFinite(payload.percent) ? payload.percent + '%' : '';
+    $('modelStatus').textContent = percent ? 'تنزيل نموذج أبو حميد ' + percent : 'تنزيل نموذج أبو حميد...';
+    return;
+  }
+  if (payload.event === 'status') {
+    state.modelReady = payload.status === 'ready';
+    $('modelStatus').textContent = payload.message || 'تهيئة النموذج المحلي...';
+    return;
+  }
+  if (payload.event === 'error') {
+    state.modelReady = false;
+    $('modelStatus').textContent = 'تعذر تشغيل النموذج';
+    toast(payload.message || 'تعذر تشغيل النموذج المحلي.');
+  }
+}
 
 function updateVoiceUi(message) {
   const active = state.voiceActive;
@@ -410,7 +432,7 @@ async function saveSettings() {
     const next = await window.abuHumaid.saveSettings({
       model: {
         baseUrl: $('modelUrlInput').value.trim(),
-        name: $('modelNameInput').value.trim() || 'local-model'
+        name: $('modelNameInput').value.trim() || 'AbuHumaid'
       },
       speech: {
         wakeWordEnabled: $('wakeWordInput').checked,
@@ -457,6 +479,8 @@ async function initialize() {
     renderAll();
     if (state.voiceUnsubscribe) state.voiceUnsubscribe();
     state.voiceUnsubscribe = window.abuHumaid.onVoiceEvent(handleVoiceEvent);
+    if (state.modelUnsubscribe) state.modelUnsubscribe();
+    state.modelUnsubscribe = window.abuHumaid.onModelEvent(handleModelEvent);
     updateVoiceUi('الاستماع متوقف');
     if (state.settings.speech.wakeWordEnabled) await setWakeWordEnabled(true, false);
   } catch (error) {
