@@ -33,7 +33,7 @@
         <button class="sidebar-settings" id="settingsButton">
           <span>⚙</span><span>الإعدادات</span>
         </button>
-        <div class="version-line" id="versionLine">الإصدار 0.1.0</div>
+        <div class="version-line" id="versionLine">الإصدار 0.2.0</div>
       </div>
     </aside>
 
@@ -46,7 +46,11 @@
           <span class="local-badge"><span class="local-dot"></span> محلي</span>
         </div>
         <div class="topbar-actions">
-          <span class="model-status" id="modelStatus">النموذج المحلي غير متصل بعد</span>
+          <span class="model-status" id="modelStatus">الاتصال بالنموذج يتم عند الإرسال</span>
+          <span class="voice-status" id="voiceStatus"><span class="status-dot"></span> الاستماع متوقف</span>
+          <button class="voice-toggle" id="wakeToggleButton" title="تشغيل أو إيقاف نداء أبو حميد">
+            <span class="voice-toggle-icon">◉</span><span id="wakeToggleLabel">تفعيل النداء</span>
+          </button>
           <button class="watch-button" id="watchButton" disabled title="ميزة شوف واسمع لم تُوصل بعد">
             <span>◉</span> شوف واسمع <small>قيد التطوير</small>
           </button>
@@ -107,21 +111,22 @@
           <p class="settings-help">يقبل التطبيق عناوين localhost أو 127.0.0.1 فقط. لا يوجد اتصال بنموذج سحابي.</p>
         </section>
         <section class="settings-section">
-          <h3>الصوت</h3>
-          <label class="check-row"><input id="speakRepliesInput" type="checkbox"><span>قراءة ردود أبو حميد بصوت مسموع</span></label>
-          <label for="speechLocaleInput">لغة التعرف الصوتي</label>
+          <h3>الصوت والنداء</h3>
+          <label class="check-row"><input id="wakeWordInput" type="checkbox"><span>تشغيل الاستماع لكلمة «أبو حميد» عند بدء التطبيق</span></label>
+          <label class="check-row"><input id="speakRepliesInput" type="checkbox"><span>قراءة ردود المحادثات الكتابية بصوت مسموع</span></label>
+          <label for="speechLocaleInput">لغة الإملاء اليدوي</label>
           <select id="speechLocaleInput">
             <option value="ar-JO">العربية الأردنية</option>
             <option value="ar-SA">العربية السعودية</option>
             <option value="ar">العربية</option>
             <option value="en-US">English (US)</option>
           </select>
-          <p class="settings-help">زر المايك الحالي للإملاء عند الضغط فقط. الاستماع الدائم لكلمة «أبو حميد» يحتاج محركاً محلياً مستقلاً ولم يُفعّل بعد.</p>
+          <p class="settings-help">عند تفعيل النداء، يستمع محرك عربي محلي للمايك وينتظر «أبو حميد». نموذج التعرف حجمه نحو 318MB ويُنزل أول مرة فقط. يمكنك إيقاف المايك من الزر أعلى التطبيق.</p>
         </section>
         <section class="settings-section">
           <h3>التخزين</h3>
           <p class="storage-location" id="settingsDataLocation">جارٍ تحديد مجلد البيانات...</p>
-          <p class="settings-help">يحاول أبو حميد حفظ المحادثات والإعدادات والنماذج في D:\\AbuHumaid.</p>
+          <p class="settings-help">يحاول أبو حميد حفظ المحادثات والإعدادات والنماذج في D:\\AbuHumaidData.</p>
         </section>
       </div>
       <footer class="settings-footer">
