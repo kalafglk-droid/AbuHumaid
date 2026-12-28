@@ -3,8 +3,19 @@ name: Validate source
 on:
   push:
     branches: [main]
+    paths:
+      - 'package.json'
+      - 'main.js'
+      - 'preload.js'
+      - 'src/**'
+      - '.github/workflows/validate.yml'
   pull_request:
     branches: [main]
+    paths:
+      - 'package.json'
+      - 'main.js'
+      - 'preload.js'
+      - 'src/**'
 
 jobs:
   syntax:
