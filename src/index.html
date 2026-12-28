@@ -33,7 +33,7 @@
         <button class="sidebar-settings" id="settingsButton">
           <span>⚙</span><span>الإعدادات</span>
         </button>
-        <div class="version-line" id="versionLine">الإصدار 0.2.0</div>
+        <div class="version-line" id="versionLine">الإصدار 0.3.0</div>
       </div>
     </aside>
 
@@ -63,7 +63,7 @@
           <div class="welcome" id="welcome">
             <div class="welcome-symbol">أ</div>
             <h1>أنا أبو حميد</h1>
-            <p>احكِ معي بشكل طبيعي. اربط نموذجك المحلي من الإعدادات حتى أقدر أرد عليك.</p>
+            <p>احكِ معي بشكل طبيعي. أول رسالة تشغّل النموذج المحلي وتجهّزه على جهازك. وللمحادثة الصوتية فعّل النداء ثم قل «أبو حميد».</p>
             <div class="welcome-hints">
               <div><span>◌</span><strong>محادثة محلية</strong><small>سجلّك يبقى على جهازك</small></div>
               <div><span>⌁</span><strong>صوت ومرفقات</strong><small>إدخال صوتي وملفات عند الحاجة</small></div>
@@ -107,8 +107,9 @@
           <label for="modelUrlInput">عنوان الخادم المحلي</label>
           <input id="modelUrlInput" type="url" spellcheck="false" placeholder="http://127.0.0.1:1234/v1">
           <label for="modelNameInput">اسم النموذج لدى الخادم</label>
-          <input id="modelNameInput" type="text" spellcheck="false" placeholder="local-model">
-          <p class="settings-help">يقبل التطبيق عناوين localhost أو 127.0.0.1 فقط. لا يوجد اتصال بنموذج سحابي.</p>
+          <input id="modelNameInput" type="text" spellcheck="false" placeholder="AbuHumaid">
+          <p class="settings-help">اترك القيم الافتراضية لاستخدام النموذج المدمج. يُنزّل ملف Qwen3 المحلي (نحو 484MB) عند أول رسالة فقط، وبعدها يعمل دون إنترنت. يمكنك إدخال خادم محلي آخر إذا كان يعمل على هذا الجهاز.</p>
+          <p class="settings-help">النموذج المدمج نصي ولا يحلل الصور. تحليل الصور يتطلب خادماً محلياً بنموذج يدعم الرؤية.</p>
         </section>
         <section class="settings-section">
           <h3>الصوت والنداء</h3>
@@ -121,7 +122,7 @@
             <option value="ar">العربية</option>
             <option value="en-US">English (US)</option>
           </select>
-          <p class="settings-help">عند تفعيل النداء، يستمع محرك عربي محلي للمايك وينتظر «أبو حميد». نموذج التعرف حجمه نحو 318MB ويُنزل أول مرة فقط. يمكنك إيقاف المايك من الزر أعلى التطبيق.</p>
+          <p class="settings-help">عند تفعيل النداء، يستمع محرك عربي محلي للمايك وينتظر «أبو حميد». نموذج التعرف حجمه نحو 318MB ويُنزل عند أول تفعيل فقط. بعد التنزيل يبقى التعرف محلياً. يمكنك إيقاف المايك من الزر أعلى التطبيق.</p>
         </section>
         <section class="settings-section">
           <h3>التخزين</h3>
