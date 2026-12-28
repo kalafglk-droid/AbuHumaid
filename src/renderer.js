@@ -218,7 +218,7 @@ async function setWakeWordEnabled(enabled, persist = true) {
   }
   if (enabled) {
     state.voiceActive = true;
-    $('wakeToggleButton').disabled = true;
+    $('wakeToggleButton').disabled = false;
     updateVoiceUi('تجهيز محرك الصوت...');
     try {
       await window.abuHumaid.startVoice();
@@ -346,7 +346,7 @@ async function sendMessage(options = {}) {
   } catch (error) {
     thread.messages.push({
       id: makeId(), role: 'assistant',
-      content: 'لم أستطع الوصول إلى النموذج المحلي.\\n' + error.message,
+      content: 'لم أستطع الوصول إلى النموذج المحلي.\n' + error.message,
       createdAt: new Date().toISOString()
     });
     await persistHistory();
