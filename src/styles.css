@@ -211,3 +211,78 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .composer-caption span:last-child { display: none; }
   .welcome h1 { font-size: 22px; }
 }
+
+
+/* Memory manager */
+.sidebar-memory {
+  border: 0; display: flex; gap: 10px; align-items: center; padding: 9px;
+  background: transparent; color: #c3c6cd; border-radius: 8px; text-align: right;
+}
+.sidebar-memory:hover { background: var(--panel-hover); }
+.memory-mobile { display: none; }
+.sidebar-collapsed .sidebar-memory span:not(:first-child) { display: none; }
+.sidebar-collapsed .sidebar-memory { justify-content: center; width: 40px; }
+.memory-dialog {
+  width: min(960px, 100%); max-height: min(850px, 94vh); overflow: auto;
+  background: #191c21; border: 1px solid #343943; border-radius: 17px;
+  box-shadow: 0 24px 90px #0009;
+}
+.memory-layout {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px; padding: 18px 22px 22px;
+}
+.memory-editor, .memory-suggestions, .memory-items-section {
+  min-width: 0; padding: 15px; background: #15181d;
+  border: 1px solid #2d323b; border-radius: 12px;
+  display: flex; flex-direction: column; gap: 9px;
+}
+.memory-section-title {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.memory-section-title strong { color: #d9e0d6; font-size: 12px; }
+.memory-section-title span { color: #858d98; font-size: 9px; }
+.memory-editor label { color: #afb5bf; font-size: 10px; }
+.memory-editor input, .memory-editor textarea, #memorySearchInput {
+  width: 100%; border: 1px solid #393f49; border-radius: 8px; background: #111318;
+  color: #eef0f4; outline: 0; padding: 9px 10px; font: inherit; font-size: 11px;
+}
+.memory-editor textarea { resize: vertical; min-height: 90px; line-height: 1.7; }
+.memory-editor input:focus, .memory-editor textarea:focus, #memorySearchInput:focus { border-color: #71856b; }
+.memory-editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.memory-editor-actions span { color: #9eb398; font-size: 10px; }
+.secondary-button {
+  border: 1px solid #414955; border-radius: 9px; padding: 8px 12px;
+  background: #242a31; color: #d5dae2; font-size: 10px;
+}
+.secondary-button:hover { background: #2e353f; }
+.memory-suggestions > p { margin: 0; color: #929aa5; font-size: 10px; line-height: 1.7; }
+.memory-suggestion-list, .memory-list { display: flex; flex-direction: column; gap: 8px; }
+.memory-items-section { grid-column: 1 / -1; }
+.memory-card, .memory-suggestion-card {
+  display: flex; flex-direction: column; gap: 7px; padding: 11px 12px;
+  border: 1px solid #303641; border-radius: 9px; background: #1c2026;
+}
+.memory-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.memory-card-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.memory-card-title strong { color: #e2e6e1; font-size: 11px; }
+.memory-category {
+  align-self: flex-start; color: #b6c4b0; border: 1px solid #3c4a3b;
+  border-radius: 20px; padding: 2px 7px; font-size: 9px;
+}
+.memory-card-content { color: #aeb4be; font-size: 10px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.memory-card-actions { display: flex; gap: 6px; justify-content: flex-start; }
+.memory-card-actions button {
+  background: transparent; border: 1px solid #424954; color: #adb5c0; border-radius: 7px;
+  font-size: 9px; padding: 5px 8px;
+}
+.memory-card-actions button:hover { background: #2b3038; color: #fff; }
+.memory-card-actions .danger { color: #d39c9c; border-color: #644343; }
+.memory-empty { color: #808895; text-align: center; padding: 16px 8px; font-size: 10px; }
+.memory-suggestion-card { background: #202520; border-color: #3c4a3b; }
+.memory-suggestion-card .memory-card-actions .save-suggestion { background: #a9bca4; color: #182019; border-color: #a9bca4; }
+@media (max-width: 760px) {
+  .memory-mobile { display: inline-grid; }
+  .memory-layout { grid-template-columns: 1fr; padding: 13px; }
+  .memory-items-section { grid-column: auto; }
+  .memory-dialog { max-height: 94vh; }
+}
