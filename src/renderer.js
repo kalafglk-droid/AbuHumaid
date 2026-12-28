@@ -428,6 +428,7 @@ function autoGrowInput() {
 function openSettings() {
   $('modelUrlInput').value = state.settings.model.baseUrl;
   $('modelNameInput').value = state.settings.model.name;
+  $('performanceModeInput').value = state.settings.performance?.mode || 'balanced';
   $('wakeWordInput').checked = Boolean(state.settings.speech.wakeWordEnabled);
   $('speakRepliesInput').checked = Boolean(state.settings.speech.speakReplies);
   $('speechLocaleInput').value = state.settings.speech.locale || 'ar-JO';
@@ -443,6 +444,7 @@ async function saveSettings() {
         baseUrl: $('modelUrlInput').value.trim(),
         name: $('modelNameInput').value.trim() || 'AbuHumaid'
       },
+      performance: { mode: $('performanceModeInput').value },
       speech: {
         wakeWordEnabled: $('wakeWordInput').checked,
         speakReplies: $('speakRepliesInput').checked,
