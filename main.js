@@ -856,15 +856,22 @@ app.whenReady().then(() => {
       }
       modelName = settings.vision.name || 'local-vision-model';
       temperature = 0.2;
+    } else if (images.length) {
+      baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
+      if (!isLoopbackUrl(baseUrl)) throw new Error('عنوان النموذج يجب أن يكون محلياً.');
+      if (modelProcess && modelProcess.exitCode === null) {
+        throw new Error('النموذج المدمج في أبو حميد نصي ولا يحلل الصور. اربط خادم نموذج رؤية محلياً من إعدادات الرؤية.');
+      }
+      if (!await isModelEndpointReady(baseUrl)) {
+        throw new Error('لا يوجد خادم رؤية متصل. شغّل نموذج رؤية محلياً أو أضف عنوانه في إعدادات الرؤية.');
+      }
+      modelName = settings.model.name || 'local-vision-model';
+      temperature = 0.2;
     } else {
       usingBundledModel = await ensureModelServer(settings);
       baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
       if (!isLoopbackUrl(baseUrl)) throw new Error('رفض الاتصال: عنوان النموذج ليس محلياً.');
       modelName = settings.model.name || 'AbuHumaid';
-      if (usingBundledModel && images.length) {
-        if (currentPerformanceMode(settings) === 'gaming') stopModelServer();
-        throw new Error('النموذج المدمج في أبو حميد نصي ولا يحلل الصور. لإضافة تحليل الشاشة والصور، اربط خادم نموذج رؤية محلياً من إعدادات الرؤية.');
-      }
     }
 
     const lastUserIndex = messages.map((message) => message.role).lastIndexOf('user');
