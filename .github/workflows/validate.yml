@@ -9,6 +9,7 @@ on:
       - 'preload.js'
       - 'src/**'
       - 'tools/**'
+      - 'tests/**'
       - 'requirements-voice.txt'
       - '.github/workflows/validate.yml'
   pull_request:
@@ -36,3 +37,5 @@ jobs:
         run: npm run check
       - name: Check Python voice engine syntax
         run: python -m compileall -q tools
+      - name: Test Arabic wake phrase matching
+        run: python -m unittest discover -s tests -p "test_*.py"
