@@ -236,11 +236,12 @@ class AbuHumaidApp:
                 kind = event[0]
                 if kind == "status":
                     self._set_voice_status(str(event[1]))
-                elif kind == "download_progress":
+                elif kind in {"download_progress", "qwen_download_progress"}:
                     done, total = int(event[1]), int(event[2])
                     if total:
                         percent = int(done * 100 / total)
-                        self._set_voice_status(f"تحميل نموذج الصوت العربي: {percent}%")
+                        model_label = "نموذج الصوت العربي" if kind == "download_progress" else "نموذج الذكاء المحلي"
+                        self._set_voice_status(f"تحميل {model_label}: {percent}%")
                 elif kind == "command":
                     command = str(event[1]).strip()
                     if command:
@@ -273,7 +274,7 @@ class AbuHumaidApp:
             if not model_path.is_file():
                 self.voice_events.put(("status", "نموذج Qwen غير موجود. جاري تنزيله أول مرة..."))
                 self.model_engine.download_model(
-                    lambda done, total: self.voice_events.put(("download_progress", done, total))
+                    lambda done, total: self.voice_events.put(("qwen_download_progress", done, total))
                 )
             if not self.model_engine.is_running():
                 self.model_engine.start(model_path)
@@ -291,7 +292,7 @@ class AbuHumaidApp:
     def _execute_voice_result(self, command: str, result: dict) -> None:
         messages: list[str] = []
         actions = result.get("actions", []) if isinstance(result, dict) else []
-        for action in actions[:3] if isinstance(actions, list) else []:
+        for action in (actions[:3] if isinstance(actions, list) else []):
             ok, message = self._execute_voice_action(action)
             messages.append(("تم" if ok else "تعذر") + ": " + message)
             log_action(command, ok, message)
