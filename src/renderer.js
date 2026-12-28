@@ -944,6 +944,57 @@ function createWavBytes(samples) {
   return bytes;
 }
 
+
+function disconnectWatchAudioSource(sourceKey) {
+  const group = state.seeHear.audioNodes[sourceKey];
+  if (!group) return;
+  for (const control of group.controls || []) {
+    control.removeEventListener('input', group.updateGain);
+    control.removeEventListener('change', group.updateGain);
+  }
+  for (const node of [group.source, group.gainNode, group.processor, group.silentOutput]) {
+    try { node.disconnect(); } catch {}
+  }
+  delete state.seeHear.audioNodes[sourceKey];
+}
+
+async function setWatchMicEnabled(enabled) {
+  if (!state.seeHear.active) return;
+  const watch = state.seeHear;
+  if (!enabled) {
+    if (watch.micStream) {
+      for (const track of watch.micStream.getTracks()) {
+        try { track.stop(); } catch {}
+      }
+    }
+    watch.micStream = null;
+    disconnectWatchAudioSource('mic');
+    watch.audioBuffers.mic = [];
+    watch.audioSampleCounts.mic = 0;
+    $('watchMicLevel').style.width = '0%';
+    $('watchMicStatus').textContent = 'الميكروفون متوقف حسب اختيارك';
+    return;
+  }
+  if (watch.micStream && watch.micStream.getAudioTracks().some((track) => track.readyState === 'live')) return;
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: false },
+      video: false
+    });
+    if (!watch.active || !$('watchMicEnabled').checked) {
+      for (const track of stream.getTracks()) track.stop();
+      return;
+    }
+    watch.micStream = stream;
+    attachWatchAudioCapture(stream, 'mic');
+  } catch (error) {
+    $('watchMicEnabled').checked = false;
+    $('watchMicStatus').textContent = 'تعذر تشغيل الميكروفون: ' + error.message;
+    toast('تعذر تشغيل الميكروفون: ' + error.message);
+  }
+}
+
 function attachWatchAudioCapture(stream, sourceKey) {
   const audioTrack = stream.getAudioTracks()[0];
   const statusId = sourceKey === 'mic' ? 'watchMicStatus' : 'watchSystemAudioStatus';
@@ -1053,20 +1104,9 @@ async function startSeeHear(sourceInfo) {
     video.srcObject = displayStream;
     await video.play();
 
-    if ($('watchMicEnabled').checked) {
-      try {
-        const micStream = await navigator.mediaDevices.getUserMedia({
-          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: false },
-          video: false
-        });
-        state.seeHear.micStream = micStream;
-        attachWatchAudioCapture(micStream, 'mic');
-      } catch (error) {
-        $('watchMicStatus').textContent = 'الميكروفون لم يُسمح به: ' + error.message;
-      }
-    } else {
-      $('watchMicStatus').textContent = 'الميكروفون متوقف حسب اختيارك';
-    }
+    $('watchMicStatus').textContent = $('watchMicEnabled').checked
+      ? 'جارٍ تشغيل الميكروفون...'
+      : 'الميكروفون متوقف حسب اختيارك';
 
     attachWatchAudioCapture(displayStream, 'system');
     state.seeHear.active = true;
@@ -1078,6 +1118,7 @@ async function startSeeHear(sourceInfo) {
     state.seeHear.frameTimer = setInterval(captureWatchFrame, 1000);
     state.seeHear.cursorTimer = setInterval(updateCursorStatus, 500);
 
+    if ($('watchMicEnabled').checked) await setWatchMicEnabled(true);
     const videoTrack = displayStream.getVideoTracks()[0];
     if (videoTrack) videoTrack.addEventListener('ended', () => stopSeeHear('انتهت مشاركة الشاشة.'));
   } catch (error) {
@@ -1104,14 +1145,8 @@ async function stopSeeHear(message = 'تم إيقاف المشاهدة والا�
       }
     }
   }
-  for (const nodeGroup of Object.values(watch.audioNodes)) {
-    for (const control of nodeGroup.controls || []) {
-      control.removeEventListener('input', nodeGroup.updateGain);
-      control.removeEventListener('change', nodeGroup.updateGain);
-    }
-    for (const node of [nodeGroup.source, nodeGroup.gainNode, nodeGroup.processor, nodeGroup.silentOutput]) {
-      try { node.disconnect(); } catch {}
-    }
+  for (const sourceKey of Object.keys(watch.audioNodes)) {
+    disconnectWatchAudioSource(sourceKey);
   }
   if (watch.audioContext && watch.audioContext.state !== 'closed') {
     try { await watch.audioContext.close(); } catch {}
@@ -1348,7 +1383,12 @@ $('watchModal').addEventListener('click', async (event) => {
     $('watchModal').classList.add('hidden');
   }
 });
-$('stopWatchButton').addEventListener('click', () => stopSeeHear());
+$('stopWatchButton').addEventListener('click', async () => {
+  await stopSeeHear();
+  $('watchSession').classList.add('hidden');
+  $('watchSourcePicker').classList.remove('hidden');
+});
+$('watchMicEnabled').addEventListener('change', () => setWatchMicEnabled($('watchMicEnabled').checked));
 $('analyzeCurrentFrameButton').addEventListener('click', analyzeCurrentScreen);
 $('analyzeVideoBufferButton').addEventListener('click', analyzeRecentVideo);
 $('analyzeRecentAudioButton').addEventListener('click', transcribeRecentAudio);
