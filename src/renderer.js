@@ -1088,13 +1088,13 @@ async function updateCursorStatus() {
 
 async function startSeeHear(sourceInfo) {
   if (state.seeHear.active) await stopSeeHear('تم إيقاف جلسة المشاهدة السابقة.');
-  state.seeHear.wasWakeActive = Boolean(state.voiceActive);
-  if (state.seeHear.wasWakeActive) await window.abuHumaid.controlVoice('pause').catch(() => {});
   const selection = window.abuHumaid.selectDisplaySource(sourceInfo.id);
   if (!selection || !selection.ok) {
     setWatchStatus(selection?.message || 'تعذر اختيار الشاشة المطلوبة.', true);
     return;
   }
+  state.seeHear.wasWakeActive = Boolean(state.voiceActive);
+  if (state.seeHear.wasWakeActive) await window.abuHumaid.controlVoice('pause').catch(() => {});
   let displayStreamPromise;
   try {
     displayStreamPromise = navigator.mediaDevices.getDisplayMedia({
