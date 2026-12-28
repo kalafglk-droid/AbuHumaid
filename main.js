@@ -365,8 +365,13 @@ async function ensureModelServer(settings) {
     '--ctx-size', '4096',
     '--threads', '4',
     '--threads-batch', '4',
+    '--batch-size', '512',
+    '--ubatch-size', '128',
     '--n-gpu-layers', '0',
     '--prio', '-1',
+    '--jinja',
+    '--reasoning', 'off',
+    '--reasoning-format', 'none',
     '--alias', modelName
   ], {
     cwd: path.dirname(serverPath),
@@ -515,7 +520,8 @@ app.whenReady().then(() => {
           '{"type":"open_folder","folder":"downloads|desktop|documents"}',
           'أضف actions فقط عندما يكون طلب المستخدم واضحاً ويحتاج تنفيذ إجراء. في المحادثة العادية اجعل actions مصفوفة فارغة.',
           'لا تخترع أسماء مواقع أو برامج أو إجراءات. لا تطلب ولا تنفذ أوامر shell أو PowerShell أو CMD. لا تحذف ملفات، ولا ترسل رسائل، ولا تشتري، ولا تغيّر إعدادات حساسة.',
-          'لا تقل إن الإجراء نجح؛ التطبيق سيخبرك بنتيجة التنفيذ بعد التحقق.'
+          'لا تقل إن الإجراء نجح؛ التطبيق سيخبرك بنتيجة التنفيذ بعد التحقق.',
+          'أخرج كائن JSON واحداً يحتوي دائماً على المفتاحين reply وactions. اجعل actions مصفوفة فارغة إذا كان الطلب سؤالاً أو حديثاً فقط.'
         ].join('\n')
       });
     }
@@ -530,7 +536,8 @@ app.whenReady().then(() => {
           model: settings.model.name || 'local-model',
           messages,
           temperature: Number(settings.model.temperature ?? 0.7),
-          stream: false
+          stream: false,
+          response_format: { type: 'json_object' }
         }),
         signal: controller.signal
       });
