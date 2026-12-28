@@ -1,13 +1,13 @@
 {
   "name": "abu-humaid",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local-first Arabic desktop assistant",
   "private": true,
   "main": "main.js",
   "scripts": {
     "check": "node --check main.js && node --check preload.js && node --check src/renderer.js",
     "start": "electron .",
-    "dist:win": "electron-builder --win nsis",
+    "dist:win": "electron-builder --win nsis --publish never",
     "pack:win": "electron-builder --dir --win"
   },
   "devDependencies": {
@@ -18,10 +18,24 @@
     "appId": "com.kalafglkdroid.abuhumaid",
     "productName": "أبو حميد",
     "asar": true,
-    "directories": { "output": "release" },
-    "files": ["main.js", "preload.js", "src/**/*", "package.json"],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "package.json"
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "artifactName": "Abu-Humaid-Setup-${version}.${ext}"
     },
     "nsis": {
@@ -31,6 +45,12 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "أبو حميد"
-    }
+    },
+    "extraResources": [
+      {
+        "from": "build/voice/voice-agent.exe",
+        "to": "voice/voice-agent.exe"
+      }
+    ]
   }
 }
