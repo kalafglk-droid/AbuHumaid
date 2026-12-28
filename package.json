@@ -1,6 +1,6 @@
 {
   "name": "abu-humaid",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Local-first Arabic desktop assistant",
   "private": true,
   "main": "main.js",
@@ -58,8 +58,10 @@
     ],
     "publish": [
       {
-        "provider": "generic",
-        "url": "https://update-server-not-configured.invalid/abu-humaid/"
+        "provider": "github",
+        "owner": "kalafglk-droid",
+        "repo": "AbuHumaid",
+        "releaseType": "release"
       }
     ]
   },

@@ -3,8 +3,10 @@ name: Build Windows installer
 on:
   push:
     branches: [main]
+    tags: ['v*']
     paths:
       - 'package.json'
+      - 'package-lock.json'
       - 'main.js'
       - 'preload.js'
       - 'src/**'
@@ -15,10 +17,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: abu-humaid-windows-build
+  group: abu-humaid-windows-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -52,6 +54,14 @@ jobs:
       - name: Test Arabic wake phrase matching
         run: python -m unittest discover -s tests -p "test_*.py"
 
+      - name: Verify release tag matches package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $version = (node -p "require('./package.json').version").Trim()
+          $tagVersion = "${{ github.ref_name }}".TrimStart('v')
+          if ($version -ne $tagVersion) { throw "Tag v$tagVersion does not match package version $version" }
+
       - name: Download llama.cpp CPU runtime
         shell: pwsh
         run: |
@@ -63,10 +73,10 @@ jobs:
           $actualHash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actualHash -ne $expectedHash) { throw "llama.cpp archive SHA-256 did not match the pinned release digest." }
           Expand-Archive -Path $archive -DestinationPath $extract -Force
-          New-Item -ItemType Directory -Force -Path "build\llama" | Out-Null
+          New-Item -ItemType Directory -Force -Path "build\\llama" | Out-Null
           $server = Get-ChildItem -Path $extract -Recurse -Filter "llama-server.exe" | Select-Object -First 1
           if (-not $server) { throw "llama-server.exe was not found in the downloaded archive." }
-          Get-ChildItem -Path $server.Directory.FullName -File | Copy-Item -Destination "build\llama" -Force
+          Get-ChildItem -Path $server.Directory.FullName -File | Copy-Item -Destination "build\\llama" -Force
 
       - name: Package offline voice engine
         run: pyinstaller --clean --noconfirm --onefile --name voice-agent --distpath build/voice --workpath build/pyinstaller --collect-all vosk --collect-all sounddevice --collect-all _sounddevice_data --collect-all cffi --hidden-import _cffi_backend tools/voice_agent.py
@@ -77,7 +87,7 @@ jobs:
       - name: Build Windows installer
         run: npm run dist:win
 
-      - name: Upload installer
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: Abu-Humaid-Setup
@@ -87,3 +97,15 @@ jobs:
             release/*.blockmap
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/*.exe
+            release/latest.yml
+            release/*.blockmap
+          generate_release_notes: true
+          draft: false
+          prerelease: false
