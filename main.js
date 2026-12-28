@@ -57,7 +57,7 @@ function historyPath() { return path.join(dataDirectory, 'conversations.json'); 
 
 function defaultSettings() {
   return {
-    model: { baseUrl: 'http://127.0.0.1:1234/v1', name: 'local-model', temperature: 0.7 },
+    model: { baseUrl: 'http://127.0.0.1:1234/v1', name: 'AbuHumaid', temperature: 0.7 },
     speech: { wakeWordEnabled: false, speakReplies: false, locale: 'ar-JO' },
     appearance: { theme: 'dark', sidebarCollapsed: false }
   };
@@ -366,6 +366,7 @@ async function ensureModelServer(settings) {
     '--threads', '4',
     '--threads-batch', '4',
     '--n-gpu-layers', '0',
+    '--prio', '-1',
     '--alias', modelName
   ], {
     cwd: path.dirname(serverPath),
