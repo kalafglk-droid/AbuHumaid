@@ -3,10 +3,20 @@ name: Build Windows installer
 on:
   push:
     branches: [main]
+    paths:
+      - 'package.json'
+      - 'main.js'
+      - 'preload.js'
+      - 'src/**'
+      - '.github/workflows/build-windows.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: abu-humaid-windows-build
+  cancel-in-progress: true
 
 jobs:
   build:
