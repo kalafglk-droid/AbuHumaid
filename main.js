@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, desktopCapturer, session, screen } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -14,6 +14,8 @@ let dataDirectory;
 let voiceProcess = null;
 let modelProcess = null;
 let modelProcessError = null;
+let selectedDisplaySourceId = null;
+let cachedDisplaySourceIds = new Set();
 
 function ensureDirectory(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -77,6 +79,7 @@ function stopModelServer() {
 function defaultSettings() {
   return {
     model: { baseUrl: 'http://127.0.0.1:1234/v1', name: 'AbuHumaid', temperature: 0.7 },
+    vision: { baseUrl: '', name: '' },
     speech: { wakeWordEnabled: false, speakReplies: false, locale: 'ar-JO' },
     appearance: {
       theme: 'dark', sidebarCollapsed: false,
@@ -135,11 +138,13 @@ function startVoiceAgent() {
     if (message) emitVoiceEvent({ event: 'debug', message: message.slice(0, 400) });
   });
   child.once('error', (error) => {
+    if (voiceProcess !== child) return;
+    voiceProcess = null;
     emitVoiceEvent({ event: 'error', message: 'تعذر تشغيل محرك الصوت: ' + error.message });
-    if (voiceProcess === child) voiceProcess = null;
   });
   child.once('exit', (code) => {
-    if (voiceProcess === child) voiceProcess = null;
+    if (voiceProcess !== child) return;
+    voiceProcess = null;
     if (code !== 0 && code !== null) emitVoiceEvent({ event: 'error', message: 'توقف محرك الصوت برمز ' + code });
     else emitVoiceEvent({ event: 'status', status: 'stopped', message: 'تم إيقاف الاستماع' });
   });
@@ -473,15 +478,177 @@ function createWindow() {
 app.whenReady().then(() => {
   dataDirectory = resolveDataDirectory();
 
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    const isAppWindow = Boolean(
+      mainWindow && webContents &&
+      webContents.id === mainWindow.webContents.id &&
+      webContents.getURL().startsWith('file:')
+    );
+    if (isAppWindow && (permission === 'media' || permission === 'display-capture')) {
+      return callback(true);
+    }
+    callback(false);
+  });
+
+  session.defaultSession.setPermissionCheckHandler((webContents, permission, _origin, details) => {
+    const isAppWindow = Boolean(
+      mainWindow && webContents &&
+      webContents.id === mainWindow.webContents.id &&
+      webContents.getURL().startsWith('file:') &&
+      (!details || details.isMainFrame !== false)
+    );
+    return isAppWindow && (permission === 'media' || permission === 'display-capture');
+  });
+
+  session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
+    const isTopLevelAppFrame = Boolean(
+      request.frame &&
+      request.frame === request.frame.top &&
+      String(request.securityOrigin || '').startsWith('file:')
+    );
+    if (!request.userGesture || !isTopLevelAppFrame || !mainWindow || !selectedDisplaySourceId) return callback(null);
+    try {
+      const sources = await desktopCapturer.getSources({
+        types: ['screen', 'window'],
+        thumbnailSize: { width: 0, height: 0 }
+      });
+      const selected = sources.find((source) => source.id === selectedDisplaySourceId);
+      if (!selected) {
+        selectedDisplaySourceId = null;
+        return callback(null);
+      }
+      const grant = { video: selected };
+      if (request.audioRequested && process.platform === 'win32') grant.audio = 'loopback';
+      callback(grant);
+    } catch {
+      callback(null);
+    }
+  });
+
+
   ipcMain.handle('app:get-info', () => ({
     version: app.getVersion(), dataDirectory, platform: process.platform
   }));
+
+  ipcMain.handle('screen:list-sources', async () => {
+    const sources = await desktopCapturer.getSources({
+      types: ['screen', 'window'],
+      thumbnailSize: { width: 220, height: 135 },
+      fetchWindowIcons: true
+    });
+    cachedDisplaySourceIds = new Set(sources.map((source) => source.id));
+    return sources.slice(0, 20).map((source) => ({
+      id: source.id,
+      name: source.name,
+      thumbnailUrl: source.thumbnail && !source.thumbnail.isEmpty()
+        ? source.thumbnail.toDataURL() : null
+    }));
+  });
+
+  ipcMain.on('screen:select-source-sync', (event, sourceId) => {
+    if (sourceId === null) {
+      selectedDisplaySourceId = null;
+      event.returnValue = { ok: true };
+      return;
+    }
+    const id = String(sourceId || '');
+    if (!cachedDisplaySourceIds.has(id)) {
+      event.returnValue = { ok: false, message: 'مصدر الشاشة لم يعد متاحاً. حدّث القائمة وحاول مرة ثانية.' };
+      return;
+    }
+    selectedDisplaySourceId = id;
+    event.returnValue = { ok: true };
+  });
+
+  ipcMain.handle('screen:get-cursor', () => {
+    const point = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(point);
+    const bounds = display.bounds;
+    return {
+      x: point.x,
+      y: point.y,
+      relativeX: point.x - bounds.x,
+      relativeY: point.y - bounds.y,
+      screenWidth: bounds.width,
+      screenHeight: bounds.height
+    };
+  });
+
+  ipcMain.handle('audio:transcribe', async (_event, payload) => {
+    let audioBytes;
+    if (payload instanceof Uint8Array) audioBytes = Buffer.from(payload);
+    else if (payload instanceof ArrayBuffer) audioBytes = Buffer.from(payload);
+    else throw new Error('بيانات الصوت غير صالحة.');
+    if (audioBytes.length < 44 || audioBytes.length > 20 * 1024 * 1024 ||
+        audioBytes.toString('ascii', 0, 4) !== 'RIFF' ||
+        audioBytes.toString('ascii', 8, 12) !== 'WAVE') {
+      throw new Error('ملف الصوت غير صالح أو حجمه أكبر من المسموح.');
+    }
+
+    const audioPath = path.join(dataDirectory, 'attachments', 'see-hear-' + randomUUID() + '.wav');
+    fs.writeFileSync(audioPath, audioBytes);
+    const modelParent = path.join(dataDirectory, 'models');
+    const executable = app.isPackaged
+      ? path.join(process.resourcesPath, 'voice', 'voice-agent.exe')
+      : (process.env.PYTHON_EXECUTABLE || 'python');
+    const args = app.isPackaged
+      ? ['--transcribe', audioPath, modelParent]
+      : [path.join(__dirname, 'tools', 'voice_agent.py'), '--transcribe', audioPath, modelParent];
+
+    try {
+      return await new Promise((resolve, reject) => {
+        const child = spawn(executable, args, {
+          cwd: __dirname,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          windowsHide: true
+        });
+        let stdout = '';
+        let stderr = '';
+        let timedOut = false;
+        const timeout = setTimeout(() => {
+          timedOut = true;
+          try { child.kill(); } catch {}
+          reject(new Error('انتهت مهلة تحليل الصوت المحلي.'));
+        }, 180000);
+
+        child.stdout.setEncoding('utf8');
+        child.stdout.on('data', (chunk) => { stdout += chunk; });
+        child.stderr.setEncoding('utf8');
+        child.stderr.on('data', (chunk) => { stderr += chunk; });
+        child.once('error', (error) => {
+          clearTimeout(timeout);
+          reject(new Error('تعذر تشغيل محرك تحليل الصوت: ' + error.message));
+        });
+        child.once('exit', (code) => {
+          clearTimeout(timeout);
+          if (timedOut) return;
+          const lines = stdout.split(/\r?\n/).filter(Boolean);
+          let transcript = '';
+          let reportedError = '';
+          for (const line of lines) {
+            try {
+              const event = JSON.parse(line);
+              if (event.event === 'transcription') transcript = String(event.text || '');
+              if (event.event === 'error') reportedError = String(event.message || 'تعذر تحليل الصوت.');
+            } catch {}
+          }
+          if (code !== 0 || reportedError) {
+            return reject(new Error(reportedError || stderr.slice(-500) || 'تعذر تحليل الصوت.'));
+          }
+          resolve({ text: transcript });
+        });
+      });
+    } finally {
+      try { fs.unlinkSync(audioPath); } catch {}
+    }
+  });
   ipcMain.handle('settings:get', () => readJson(settingsPath(), defaultSettings()));
   ipcMain.handle('settings:save', (_event, partial) => {
     const current = readJson(settingsPath(), defaultSettings());
     const next = {
       ...current, ...partial,
       model: { ...current.model, ...(partial && partial.model ? partial.model : {}) },
+      vision: { baseUrl: '', name: '', ...current.vision, ...(partial && partial.vision ? partial.vision : {}) },
       speech: { ...current.speech, ...(partial && partial.speech ? partial.speech : {}) },
       appearance: { ...current.appearance, ...(partial && partial.appearance ? partial.appearance : {}) },
       performance: { mode: 'balanced', ...current.performance, ...(partial && partial.performance ? partial.performance : {}) }
@@ -506,6 +673,11 @@ app.whenReady().then(() => {
     next.appearance.animatedBackground = Boolean(next.appearance.animatedBackground);
     if (next.model.baseUrl && !isLoopbackUrl(next.model.baseUrl)) {
       throw new Error('عنوان النموذج يجب أن يكون محلياً على هذا الجهاز (127.0.0.1 أو localhost).');
+    }
+    next.vision.baseUrl = String(next.vision.baseUrl || '').trim().replace(/\/+$/, '');
+    next.vision.name = String(next.vision.name || '').trim().slice(0, 100);
+    if (next.vision.baseUrl && !isLoopbackUrl(next.vision.baseUrl)) {
+      throw new Error('عنوان نموذج الرؤية يجب أن يكون محلياً على هذا الجهاز (127.0.0.1 أو localhost).');
     }
     if (currentPerformanceMode(current) !== currentPerformanceMode(next)) stopModelServer();
     writeJson(settingsPath(), next);
@@ -674,11 +846,12 @@ app.whenReady().then(() => {
 
   ipcMain.handle('model:chat', async (_event, payload) => {
     const settings = readJson(settingsPath(), defaultSettings());
-    const usingBundledModel = await ensureModelServer(settings);
-    const baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
-    if (!isLoopbackUrl(baseUrl)) throw new Error('رفض الاتصال: عنوان النموذج ليس محلياً.');
     if (!payload || !Array.isArray(payload.messages)) throw new Error('صيغة المحادثة غير صحيحة.');
-    const messages = payload.messages.map((m) => ({ role: m.role, content: m.content }));
+
+    const messages = payload.messages.map((message) => ({
+      role: message.role,
+      content: message.content
+    }));
     const extraText = [];
     const images = [];
     for (const item of (payload.attachments || [])) {
@@ -688,22 +861,43 @@ app.whenReady().then(() => {
         images.push({ type: 'image_url', image_url: { url: item.dataUrl } });
       }
     }
-    if (usingBundledModel && images.length) {
-      if (currentPerformanceMode(settings) === 'gaming') stopModelServer();
-      throw new Error('النموذج المدمج في أبو حميد نصي ولا يحلل الصور حالياً. استخدم خادماً محلياً بنموذج رؤية من الإعدادات لتحليل الصور.');
+
+    let usingBundledModel = false;
+    let baseUrl = '';
+    let modelName = '';
+    let temperature = Number(settings.model.temperature ?? 0.7);
+
+    if (images.length && settings.vision && settings.vision.baseUrl) {
+      baseUrl = String(settings.vision.baseUrl).replace(/\/+$/, '');
+      if (!isLoopbackUrl(baseUrl)) throw new Error('عنوان نموذج الرؤية يجب أن يكون محلياً.');
+      if (!await isModelEndpointReady(baseUrl)) {
+        throw new Error('خادم نموذج الرؤية غير متصل. شغّل نموذجاً محلياً يدعم الصور ثم أعد المحاولة.');
+      }
+      modelName = settings.vision.name || 'local-vision-model';
+      temperature = 0.2;
+    } else if (images.length) {
+      throw new Error('تحليل الصور والشاشة يحتاج عنوان خادم رؤية محلياً في إعدادات الرؤية. النموذج النصي المدمج لا يعالج الصور.');
+    } else {
+      usingBundledModel = await ensureModelServer(settings);
+      baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
+      if (!isLoopbackUrl(baseUrl)) throw new Error('رفض الاتصال: عنوان النموذج ليس محلياً.');
+      modelName = settings.model.name || 'AbuHumaid';
     }
-    const lastUserIndex = messages.map((m) => m.role).lastIndexOf('user');
+
+    const lastUserIndex = messages.map((message) => message.role).lastIndexOf('user');
     if (lastUserIndex >= 0 && (extraText.length || images.length)) {
       const textPart = String(messages[lastUserIndex].content || '') + extraText.join('');
       messages[lastUserIndex].content = images.length
-        ? [{ type: 'text', text: textPart }, ...images] : textPart;
+        ? [{ type: 'text', text: textPart }, ...images]
+        : textPart;
     }
+
     const memoryContext = readMemoryStore().items
       .slice(0, 15)
       .map((item, index) => (index + 1) + '. [' + item.category + '] ' + item.title + ': ' + item.content.slice(0, 240))
       .join('\n');
 
-    if (!messages.some((m) => m.role === 'system')) {
+    if (!messages.some((message) => message.role === 'system')) {
       messages.unshift({
         role: 'system',
         content: [
@@ -733,9 +927,9 @@ app.whenReady().then(() => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: settings.model.name || 'AbuHumaid',
+          model: modelName,
           messages,
-          temperature: Number(settings.model.temperature ?? 0.7),
+          temperature,
           stream: false,
           response_format: { type: 'json_object' }
         }),
@@ -744,21 +938,27 @@ app.whenReady().then(() => {
       const raw = await response.text();
       if (!response.ok) throw new Error('خادم النموذج أعاد ' + response.status + ': ' + raw.slice(0, 500));
       let data;
-      try { data = JSON.parse(raw); } catch { throw new Error('استجابة خادم النموذج ليست JSON صالحاً.'); }
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        throw new Error('استجابة خادم النموذج ليست JSON صالحاً.');
+      }
       const rawContent = data && data.choices && data.choices[0] && data.choices[0].message
-        ? data.choices[0].message.content : null;
+        ? data.choices[0].message.content
+        : null;
       const rawText = typeof rawContent === 'string'
         ? rawContent
-        : Array.isArray(rawContent) ? rawContent.map((p) => p.text || '').join('\n') : '';
+        : Array.isArray(rawContent) ? rawContent.map((part) => part.text || '').join('\n') : '';
       if (!rawText) throw new Error('النموذج لم يرجع نصاً قابلاً للعرض.');
 
       const envelope = parseAssistantEnvelope(rawText);
       const actionResults = [];
-      for (const action of envelope.actions) actionResults.push(await executeAllowedAction(action));
+      for (const action of envelope.actions) {
+        actionResults.push(await executeAllowedAction(action));
+      }
       const confirmed = actionResults.filter((item) => item.success).map((item) => '✓ ' + item.message);
       const rejected = actionResults.filter((item) => !item.success).map((item) => '• ' + item.message);
       const responseText = [envelope.reply, ...confirmed, ...rejected].filter(Boolean).join('\n');
-      if (usingBundledModel && currentPerformanceMode(settings) === 'gaming') stopModelServer();
       return { content: responseText || rawText, actions: actionResults };
     } catch (error) {
       if (error.name === 'AbortError') throw new Error('انتهت مهلة انتظار النموذج المحلي.');

@@ -36,7 +36,7 @@
         <button class="sidebar-settings" id="settingsButton">
           <span>⚙</span><span>الإعدادات</span>
         </button>
-        <div class="version-line" id="versionLine">الإصدار 0.5.0</div>
+        <div class="version-line" id="versionLine">الإصدار 0.6.0</div>
       </div>
     </aside>
 
@@ -54,8 +54,8 @@
           <button class="voice-toggle" id="wakeToggleButton" title="تشغيل أو إيقاف نداء أبو حميد">
             <span class="voice-toggle-icon">◉</span><span id="wakeToggleLabel">تفعيل النداء</span>
           </button>
-          <button class="watch-button" id="watchButton" disabled title="ميزة شوف واسمع لم تُوصل بعد">
-            <span>◉</span> شوف واسمع <small>قيد التطوير</small>
+          <button class="watch-button" id="watchButton" title="شوف واسمع الشاشة والصوت">
+            <span>◉</span> شوف واسمع
           </button>
           <button class="icon-button memory-mobile" id="memoryMobileButton" title="الذاكرة" aria-label="الذاكرة">◇</button>
           <button class="icon-button settings-mobile" id="settingsMobileButton" title="الإعدادات" aria-label="الإعدادات">⚙</button>
@@ -113,7 +113,12 @@
           <label for="modelNameInput">اسم النموذج لدى الخادم</label>
           <input id="modelNameInput" type="text" spellcheck="false" placeholder="AbuHumaid">
           <p class="settings-help">اترك القيم الافتراضية لاستخدام النموذج المدمج. يُنزّل ملف Qwen3 المحلي (نحو 484MB) عند أول رسالة فقط، وبعدها يعمل دون إنترنت. يمكنك إدخال خادم محلي آخر إذا كان يعمل على هذا الجهاز.</p>
-          <p class="settings-help">النموذج المدمج نصي ولا يحلل الصور. تحليل الصور يتطلب خادماً محلياً بنموذج يدعم الرؤية.</p>
+          <p class="settings-help">النموذج المدمج نصي. إذا أردت تحليل الصور والشاشة، شغّل خادم نموذج رؤية محلياً متوافقاً مع OpenAI API، ثم أدخل عنوانه أدناه.</p>
+          <label for="visionUrlInput">عنوان خادم نموذج الرؤية (اختياري)</label>
+          <input id="visionUrlInput" type="url" spellcheck="false" placeholder="http://127.0.0.1:1235/v1">
+          <label for="visionNameInput">اسم نموذج الرؤية لدى الخادم</label>
+          <input id="visionNameInput" type="text" spellcheck="false" placeholder="local-vision-model">
+          <p class="settings-help">يجب أن يكون الخادم على نفس الجهاز. لا يقوم أبو حميد بتنزيل نموذج الرؤية تلقائياً، ولا يرسل اللقطات إلى الإنترنت.</p>
         </section>
         <section class="settings-section">
           <h3>إدارة موارد الجهاز</h3>
@@ -227,6 +232,82 @@
           <input id="memorySearchInput" type="search" placeholder="ابحث في الذكريات...">
           <div id="memoryList" class="memory-list"></div>
         </section>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop hidden" id="watchModal" role="dialog" aria-modal="true" aria-labelledby="watchTitle">
+    <section class="watch-dialog">
+      <header class="settings-header watch-header">
+        <div><h2 id="watchTitle">شوف واسمع</h2><p>عرض الشاشة وتحليل الصوت محلياً بموافقتك</p></div>
+        <div class="watch-header-actions">
+          <span id="watchCaptureIndicator" class="capture-indicator hidden"><span></span> جارٍ الالتقاط</span>
+          <button class="icon-button" id="closeWatchButton" aria-label="إغلاق">×</button>
+        </div>
+      </header>
+
+      <div class="watch-body">
+        <section id="watchSourcePicker" class="watch-source-picker">
+          <div class="watch-section-heading">
+            <div><strong>اختر ما تريد أن يشاهده أبو حميد</strong><p>يمكنك مشاركة شاشة كاملة أو نافذة برنامج محدد.</p></div>
+            <button class="secondary-button" id="refreshScreenSourcesButton">تحديث القائمة</button>
+          </div>
+          <div id="screenSourcesList" class="screen-sources-list"></div>
+          <p class="settings-help">لن يبدأ التقاط الشاشة أو المايك أو صوت الكمبيوتر قبل اختيار المصدر والضغط على بدء المشاهدة.</p>
+        </section>
+
+        <section id="watchSession" class="watch-session hidden">
+          <div class="watch-preview-wrap">
+            <video id="watchPreview" autoplay muted playsinline></video>
+            <div class="watch-preview-overlay">
+              <span class="capture-indicator"><span></span> مشاركة الشاشة نشطة</span>
+              <span id="cursorStatus">موقع المؤشر (DIP): --</span>
+            </div>
+          </div>
+
+          <div class="watch-audio-controls">
+            <div class="watch-audio-control">
+              <div class="watch-audio-title">
+                <label class="check-row"><input id="watchMicEnabled" type="checkbox" checked><span>الميكروفون</span></label>
+                <label class="mute-row"><input id="watchMicMute" type="checkbox"><span>كتم</span></label>
+              </div>
+              <div class="range-setting">
+                <div><input id="watchMicGain" type="range" min="0" max="150" value="100"><output id="watchMicGainValue">100%</output></div>
+              </div>
+              <div class="audio-level"><div id="watchMicLevel" class="audio-level-fill"></div></div>
+              <small id="watchMicStatus">الميكروفون غير مفعل</small>
+            </div>
+            <div class="watch-audio-control">
+              <div class="watch-audio-title">
+                <label class="check-row"><input id="watchSystemAudioEnabled" type="checkbox" checked><span>صوت الكمبيوتر</span></label>
+                <label class="mute-row"><input id="watchSystemAudioMute" type="checkbox"><span>كتم</span></label>
+              </div>
+              <div class="range-setting">
+                <div><input id="watchSystemAudioGain" type="range" min="0" max="150" value="100"><output id="watchSystemAudioGainValue">100%</output></div>
+              </div>
+              <div class="audio-level"><div id="watchSystemAudioLevel" class="audio-level-fill"></div></div>
+              <small id="watchSystemAudioStatus">صوت الكمبيوتر غير متاح بعد</small>
+            </div>
+          </div>
+
+          <div class="watch-action-grid">
+            <button class="secondary-button" id="analyzeCurrentFrameButton">حلل الشاشة الآن</button>
+            <button class="secondary-button" id="analyzeVideoBufferButton">حلل آخر 6 ثوانٍ من الفيديو</button>
+            <button class="secondary-button" id="analyzeRecentAudioButton">اسمع وحلل آخر 15 ثانية</button>
+            <button class="danger-button" id="stopWatchButton">إيقاف المشاهدة</button>
+          </div>
+          <div class="watch-question-row">
+            <input id="watchQuestionInput" type="text" placeholder="مثلاً: اشرح لي ما يحدث في اللعبة...">
+            <button class="primary-button" id="askAboutScreenButton">اسأل أبو حميد</button>
+          </div>
+          <div class="watch-transcripts">
+            <div><strong>ما التقطه المايك</strong><p id="watchMicTranscript">لا يوجد نص بعد.</p></div>
+            <div><strong>ما التقطه صوت الكمبيوتر</strong><p id="watchSystemTranscript">لا يوجد نص بعد.</p></div>
+          </div>
+        </section>
+
+        <div id="watchStatus" class="watch-status" role="status">المشاهدة متوقفة.</div>
+        <p class="settings-help">التحليل البصري يحتاج خادماً محلياً بنموذج يدعم الرؤية. النموذج النصي المدمج لا يحلل الصور. يتم تفريغ التسجيلات الصوتية المؤقتة بعد تحويلها إلى نص محلياً، ولا تُرفع إلى الإنترنت.</p>
       </div>
     </section>
   </div>

@@ -16,7 +16,22 @@ const state = {
   memories: [],
   memorySuggestions: [],
   editingMemoryId: null,
-  appearanceDraft: null
+  appearanceDraft: null,
+  seeHear: {
+    active: false,
+    displayStream: null,
+    micStream: null,
+    audioContext: null,
+    audioNodes: {},
+    audioBuffers: { mic: [], system: [] },
+    audioSampleCounts: { mic: 0, system: 0 },
+    frames: [],
+    frameTimer: null,
+    cursorTimer: null,
+    sourceName: '',
+    lastCursor: null,
+    wasWakeActive: false
+  }
 };
 
 function makeId() {
@@ -547,6 +562,8 @@ function closeSettings() {
 function openSettings() {
   $('modelUrlInput').value = state.settings.model.baseUrl;
   $('modelNameInput').value = state.settings.model.name;
+  $('visionUrlInput').value = state.settings.vision?.baseUrl || '';
+  $('visionNameInput').value = state.settings.vision?.name || '';
   $('performanceModeInput').value = state.settings.performance?.mode || 'balanced';
   $('wakeWordInput').checked = Boolean(state.settings.speech.wakeWordEnabled);
   $('speakRepliesInput').checked = Boolean(state.settings.speech.speakReplies);
@@ -563,6 +580,10 @@ async function saveSettings() {
       model: {
         baseUrl: $('modelUrlInput').value.trim(),
         name: $('modelNameInput').value.trim() || 'AbuHumaid'
+      },
+      vision: {
+        baseUrl: $('visionUrlInput').value.trim(),
+        name: $('visionNameInput').value.trim()
       },
       performance: { mode: $('performanceModeInput').value },
       appearance: state.appearanceDraft || appearanceDefaults(),
@@ -804,6 +825,497 @@ function handleSelection() {
   $('promptInput').focus();
 }
 
+
+function setWatchStatus(message, error = false) {
+  $('watchStatus').textContent = message;
+  $('watchStatus').classList.toggle('error', Boolean(error));
+}
+
+async function openWatchModal() {
+  $('watchModal').classList.remove('hidden');
+  if (state.seeHear.active) {
+    $('watchSourcePicker').classList.add('hidden');
+    $('watchSession').classList.remove('hidden');
+    $('watchCaptureIndicator').classList.remove('hidden');
+    setWatchStatus('المشاهدة نشطة على ' + state.seeHear.sourceName + '.');
+    return;
+  }
+  $('watchSourcePicker').classList.remove('hidden');
+  $('watchSession').classList.add('hidden');
+  $('watchCaptureIndicator').classList.add('hidden');
+  setWatchStatus('اختر الشاشة أو النافذة التي تريد مشاركتها.');
+  await loadScreenSources();
+}
+
+async function loadScreenSources() {
+  const list = $('screenSourcesList');
+  list.replaceChildren();
+  const loading = document.createElement('div');
+  loading.className = 'screen-source-empty';
+  loading.textContent = 'جارٍ البحث عن الشاشات والنوافذ...';
+  list.appendChild(loading);
+  try {
+    const sources = await window.abuHumaid.listScreenSources();
+    list.replaceChildren();
+    if (!sources.length) {
+      const empty = document.createElement('div');
+      empty.className = 'screen-source-empty';
+      empty.textContent = 'لم يتم العثور على شاشة أو نافذة متاحة.';
+      list.appendChild(empty);
+      return;
+    }
+    for (const source of sources) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'screen-source-card';
+      if (source.thumbnailUrl) {
+        const image = document.createElement('img');
+        image.src = source.thumbnailUrl;
+        image.alt = '';
+        card.appendChild(image);
+      }
+      const name = document.createElement('strong');
+      name.textContent = source.name || 'شاشة أو نافذة';
+      card.appendChild(name);
+      card.addEventListener('click', () => startSeeHear(source));
+      list.appendChild(card);
+    }
+  } catch (error) {
+    list.replaceChildren();
+    const failed = document.createElement('div');
+    failed.className = 'screen-source-empty';
+    failed.textContent = 'تعذر جلب قائمة الشاشات: ' + error.message;
+    list.appendChild(failed);
+  }
+}
+
+function resampleToPcm16(input, inputRate, targetRate = 16000) {
+  const ratio = inputRate / targetRate;
+  const outputLength = Math.floor(input.length / ratio);
+  const output = new Int16Array(outputLength);
+  for (let i = 0; i < outputLength; i++) {
+    const position = i * ratio;
+    const left = Math.floor(position);
+    const right = Math.min(left + 1, input.length - 1);
+    const fraction = position - left;
+    const sample = input[left] * (1 - fraction) + input[right] * fraction;
+    const clamped = Math.max(-1, Math.min(1, sample));
+    output[i] = clamped < 0 ? clamped * 32768 : clamped * 32767;
+  }
+  return output;
+}
+
+function appendWatchAudio(sourceKey, samples) {
+  const watch = state.seeHear;
+  const maxSamples = 16000 * 15;
+  watch.audioBuffers[sourceKey].push(samples);
+  watch.audioSampleCounts[sourceKey] += samples.length;
+  while (watch.audioSampleCounts[sourceKey] > maxSamples && watch.audioBuffers[sourceKey].length) {
+    const removed = watch.audioBuffers[sourceKey].shift();
+    watch.audioSampleCounts[sourceKey] -= removed.length;
+  }
+}
+
+function flattenWatchAudio(sourceKey) {
+  const watch = state.seeHear;
+  const total = watch.audioSampleCounts[sourceKey];
+  if (!total) return new Int16Array(0);
+  const result = new Int16Array(total);
+  let offset = 0;
+  for (const chunk of watch.audioBuffers[sourceKey]) {
+    result.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return result;
+}
+
+function createWavBytes(samples) {
+  const bytes = new Uint8Array(44 + samples.length * 2);
+  const view = new DataView(bytes.buffer);
+  const writeText = (offset, value) => {
+    for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+  };
+  writeText(0, 'RIFF');
+  view.setUint32(4, 36 + samples.length * 2, true);
+  writeText(8, 'WAVE');
+  writeText(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 16000, true);
+  view.setUint32(28, 32000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeText(36, 'data');
+  view.setUint32(40, samples.length * 2, true);
+  for (let i = 0; i < samples.length; i++) view.setInt16(44 + i * 2, samples[i], true);
+  return bytes;
+}
+
+
+function disconnectWatchAudioSource(sourceKey) {
+  const group = state.seeHear.audioNodes[sourceKey];
+  if (!group) return;
+  for (const control of group.controls || []) {
+    control.removeEventListener('input', group.updateGain);
+    control.removeEventListener('change', group.updateGain);
+  }
+  for (const node of [group.source, group.gainNode, group.processor, group.silentOutput]) {
+    try { node.disconnect(); } catch {}
+  }
+  delete state.seeHear.audioNodes[sourceKey];
+}
+
+async function setWatchMicEnabled(enabled) {
+  if (!state.seeHear.active) return;
+  const watch = state.seeHear;
+  if (!enabled) {
+    if (watch.micStream) {
+      for (const track of watch.micStream.getTracks()) {
+        try { track.stop(); } catch {}
+      }
+    }
+    watch.micStream = null;
+    disconnectWatchAudioSource('mic');
+    watch.audioBuffers.mic = [];
+    watch.audioSampleCounts.mic = 0;
+    $('watchMicLevel').style.width = '0%';
+    $('watchMicStatus').textContent = 'الميكروفون متوقف حسب اختيارك';
+    return;
+  }
+  if (watch.micStream && watch.micStream.getAudioTracks().some((track) => track.readyState === 'live')) return;
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: false, autoGainControl: false },
+      video: false
+    });
+    if (!watch.active || !$('watchMicEnabled').checked) {
+      for (const track of stream.getTracks()) track.stop();
+      return;
+    }
+    watch.micStream = stream;
+    attachWatchAudioCapture(stream, 'mic');
+  } catch (error) {
+    $('watchMicEnabled').checked = false;
+    $('watchMicStatus').textContent = 'تعذر تشغيل الميكروفون: ' + error.message;
+    toast('تعذر تشغيل الميكروفون: ' + error.message);
+  }
+}
+
+function attachWatchAudioCapture(stream, sourceKey) {
+  const audioTrack = stream.getAudioTracks()[0];
+  const statusId = sourceKey === 'mic' ? 'watchMicStatus' : 'watchSystemAudioStatus';
+  const levelId = sourceKey === 'mic' ? 'watchMicLevel' : 'watchSystemAudioLevel';
+  const gainId = sourceKey === 'mic' ? 'watchMicGain' : 'watchSystemAudioGain';
+  const muteId = sourceKey === 'mic' ? 'watchMicMute' : 'watchSystemAudioMute';
+  const enabledId = sourceKey === 'mic' ? 'watchMicEnabled' : 'watchSystemAudioEnabled';
+
+  if (!audioTrack) {
+    $(statusId).textContent = sourceKey === 'mic' ? 'الميكروفون غير متاح' : 'لم يصل صوت الكمبيوتر من Windows';
+    return false;
+  }
+
+  const audioContext = state.seeHear.audioContext;
+  const oneTrackStream = new MediaStream([audioTrack]);
+  const source = audioContext.createMediaStreamSource(oneTrackStream);
+  const gainNode = audioContext.createGain();
+  const processor = audioContext.createScriptProcessor(4096, 1, 1);
+  const silentOutput = audioContext.createGain();
+  silentOutput.gain.value = 0;
+
+  const updateGain = () => {
+    const enabled = $(enabledId).checked && !$(muteId).checked && audioTrack.enabled;
+    gainNode.gain.value = enabled ? Number($(gainId).value) / 100 : 0;
+    $(gainId + 'Value').textContent = $(gainId).value + '%';
+  };
+
+  updateGain();
+  source.connect(gainNode);
+  gainNode.connect(processor);
+  processor.connect(silentOutput);
+  silentOutput.connect(audioContext.destination);
+
+  processor.onaudioprocess = (event) => {
+    if (!state.seeHear.active || gainNode.gain.value === 0) {
+      $(levelId).style.width = '0%';
+      return;
+    }
+    const input = event.inputBuffer.getChannelData(0);
+    let sum = 0;
+    for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+    const rms = Math.sqrt(sum / Math.max(1, input.length));
+    $(levelId).style.width = Math.min(100, Math.round(rms * 260)) + '%';
+    appendWatchAudio(sourceKey, resampleToPcm16(input, audioContext.sampleRate));
+  };
+
+  const controls = [$(gainId), $(muteId), $(enabledId)];
+  for (const control of controls) control.addEventListener('input', updateGain);
+  for (const control of controls) control.addEventListener('change', updateGain);
+  state.seeHear.audioNodes[sourceKey] = { source, gainNode, processor, silentOutput, audioTrack, controls, updateGain };
+  $(statusId).textContent = sourceKey === 'mic' ? 'الميكروفون يلتقط الصوت محلياً' : 'صوت الكمبيوتر يلتقط محلياً';
+  return true;
+}
+
+function captureWatchFrame() {
+  const video = $('watchPreview');
+  if (!state.seeHear.active || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return null;
+  const maxWidth = 768;
+  const scale = Math.min(1, maxWidth / video.videoWidth);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+  canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+  const context = canvas.getContext('2d', { alpha: false });
+  context.drawImage(video, 0, 0, canvas.width, canvas.height);
+  const frame = {
+    name: 'screen-' + new Date().toISOString().replace(/[:.]/g, '-') + '.jpg',
+    dataUrl: canvas.toDataURL('image/jpeg', 0.58),
+    capturedAt: new Date().toISOString()
+  };
+  state.seeHear.frames.push(frame);
+  if (state.seeHear.frames.length > 8) state.seeHear.frames.shift();
+  return frame;
+}
+
+async function updateCursorStatus() {
+  if (!state.seeHear.active) return;
+  try {
+    const point = await window.abuHumaid.getCursorPosition();
+    state.seeHear.lastCursor = point;
+    $('cursorStatus').textContent = 'المؤشر (DIP): ' + point.x + ', ' + point.y;
+  } catch {}
+}
+
+async function startSeeHear(sourceInfo) {
+  if (state.seeHear.active) await stopSeeHear('تم إيقاف جلسة المشاهدة السابقة.');
+  const selection = window.abuHumaid.selectDisplaySource(sourceInfo.id);
+  if (!selection || !selection.ok) {
+    setWatchStatus(selection?.message || 'تعذر اختيار الشاشة المطلوبة.', true);
+    return;
+  }
+  state.seeHear.wasWakeActive = Boolean(state.voiceActive);
+  const wakePausePromise = state.seeHear.wasWakeActive
+    ? window.abuHumaid.stopVoice().catch(() => {})
+    : Promise.resolve();
+  let displayStreamPromise;
+  try {
+    displayStreamPromise = navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 2, max: 5 } },
+      audio: true
+    });
+    setWatchStatus('طلب إذن مشاركة الشاشة وصوت الكمبيوتر...');
+    const displayStream = await displayStreamPromise;
+    await wakePausePromise;
+    state.seeHear.displayStream = displayStream;
+    state.seeHear.sourceName = sourceInfo.name || 'الشاشة المختارة';
+
+    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    await audioContext.resume();
+    state.seeHear.audioContext = audioContext;
+
+    const video = $('watchPreview');
+    video.srcObject = displayStream;
+    await video.play();
+
+    $('watchMicStatus').textContent = $('watchMicEnabled').checked
+      ? 'جارٍ تشغيل الميكروفون...'
+      : 'الميكروفون متوقف حسب اختيارك';
+
+    attachWatchAudioCapture(displayStream, 'system');
+    state.seeHear.active = true;
+    $('watchSourcePicker').classList.add('hidden');
+    $('watchSession').classList.remove('hidden');
+    $('watchCaptureIndicator').classList.remove('hidden');
+    setWatchStatus('أبو حميد يشاهد ' + state.seeHear.sourceName + '. يمكنك طلب تحليل لقطة أو آخر ثوانٍ.');
+    captureWatchFrame();
+    state.seeHear.frameTimer = setInterval(captureWatchFrame, 1000);
+    state.seeHear.cursorTimer = setInterval(updateCursorStatus, 500);
+
+    if ($('watchMicEnabled').checked) await setWatchMicEnabled(true);
+    const videoTrack = displayStream.getVideoTracks()[0];
+    if (videoTrack) videoTrack.addEventListener('ended', async () => {
+      await stopSeeHear('انتهت مشاركة الشاشة.');
+      $('watchSession').classList.add('hidden');
+      $('watchSourcePicker').classList.remove('hidden');
+    });
+  } catch (error) {
+    await stopSeeHear();
+    $('watchSourcePicker').classList.remove('hidden');
+    $('watchSession').classList.add('hidden');
+    setWatchStatus('تعذر بدء المشاهدة: ' + error.message, true);
+  }
+}
+
+async function stopSeeHear(message = 'تم إيقاف المشاهدة والاستماع.') {
+  const watch = state.seeHear;
+  watch.active = false;
+  try { window.abuHumaid.selectDisplaySource(null); } catch {}
+  if (watch.frameTimer) clearInterval(watch.frameTimer);
+  if (watch.cursorTimer) clearInterval(watch.cursorTimer);
+  watch.frameTimer = null;
+  watch.cursorTimer = null;
+
+  for (const stream of [watch.displayStream, watch.micStream]) {
+    if (stream) {
+      for (const track of stream.getTracks()) {
+        try { track.stop(); } catch {}
+      }
+    }
+  }
+  for (const sourceKey of Object.keys(watch.audioNodes)) {
+    disconnectWatchAudioSource(sourceKey);
+  }
+  if (watch.audioContext && watch.audioContext.state !== 'closed') {
+    try { await watch.audioContext.close(); } catch {}
+  }
+  $('watchPreview').srcObject = null;
+  $('watchCaptureIndicator').classList.add('hidden');
+  watch.active = false;
+  watch.displayStream = null;
+  watch.micStream = null;
+  watch.audioContext = null;
+  watch.audioNodes = {};
+  watch.audioBuffers = { mic: [], system: [] };
+  watch.audioSampleCounts = { mic: 0, system: 0 };
+  watch.frames = [];
+  watch.lastCursor = null;
+  $('cursorStatus').textContent = 'موقع المؤشر: --';
+  $('watchMicLevel').style.width = '0%';
+  $('watchSystemAudioLevel').style.width = '0%';
+  if (watch.wasWakeActive) {
+    watch.wasWakeActive = false;
+    if (state.settings?.speech?.wakeWordEnabled) {
+      await setWakeWordEnabled(true, false);
+    }
+  }
+  if (message) setWatchStatus(message);
+}
+
+async function submitSeeHearAnalysis(question, frames = []) {
+  if (state.busy) {
+    toast('أبو حميد يعالج طلباً آخر حالياً.');
+    return;
+  }
+  const thread = activeThread() || (createThread(), activeThread());
+  const selectedFrames = frames.slice(-8);
+  const attachments = selectedFrames.map((frame) => ({ name: frame.name, kind: 'image' }));
+  const message = {
+    id: makeId(),
+    role: 'user',
+    content: question,
+    attachments,
+    createdAt: new Date().toISOString()
+  };
+  thread.messages.push(message);
+  thread.updatedAt = message.createdAt;
+  if (thread.title === 'محادثة جديدة') thread.title = 'تحليل الشاشة';
+  await persistHistory();
+  renderAll();
+  setBusy(true);
+  try {
+    const response = await window.abuHumaid.sendToModel({
+      messages: buildModelMessages(thread),
+      attachments: selectedFrames.map((frame) => ({
+        name: frame.name, kind: 'image', dataUrl: frame.dataUrl
+      }))
+    });
+    thread.messages.push({
+      id: makeId(), role: 'assistant', content: String(response.content || ''),
+      createdAt: new Date().toISOString()
+    });
+    thread.updatedAt = new Date().toISOString();
+    await persistHistory();
+    renderAll();
+    speak(String(response.content || ''));
+  } catch (error) {
+    thread.messages.push({
+      id: makeId(), role: 'assistant',
+      content: 'تعذر تحليل ما يظهر على الشاشة. ' + error.message,
+      createdAt: new Date().toISOString()
+    });
+    await persistHistory();
+    renderAll();
+  } finally {
+    setBusy(false);
+  }
+}
+
+function getCursorContext() {
+  const point = state.seeHear.lastCursor;
+  if (!point) return '';
+  return '\n\nموقع مؤشر الماوس حالياً وفق إحداثيات Windows المنطقية (DIP): ' + point.x + ', ' + point.y +
+    ' (إحداثيات نسبية للشاشة الأقرب: ' +
+    point.relativeX + ', ' + point.relativeY + ').';
+}
+
+async function analyzeCurrentScreen() {
+  if (!state.seeHear.active) return;
+  if (state.busy) return toast('أبو حميد يعالج طلباً آخر حالياً.');
+  const frame = captureWatchFrame();
+  if (!frame) return toast('لم تصل صورة من الشاشة بعد.');
+  const question = ($('watchQuestionInput').value.trim() || 'اشرح ما الذي يظهر على الشاشة الآن، وما الذي يحدث؟') + getCursorContext();
+  setWatchStatus('إرسال لقطة الشاشة إلى نموذج الرؤية المحلي...');
+  await submitSeeHearAnalysis(question, [frame]);
+  setWatchStatus('انتهى تحليل لقطة الشاشة.');
+}
+
+async function analyzeRecentVideo() {
+  if (!state.seeHear.active) return;
+  if (state.busy) return toast('أبو حميد يعالج طلباً آخر حالياً.');
+  captureWatchFrame();
+  const frames = state.seeHear.frames.slice(-6);
+  if (!frames.length) return toast('لم تتوفر لقطات من الفيديو بعد.');
+  const question = ($('watchQuestionInput').value.trim() || 'حلل هذه اللقطات بالترتيب، واشرح ما يحدث في الفيديو خلال الثواني الأخيرة.') + getCursorContext();
+  setWatchStatus('إرسال ' + frames.length + ' لقطات من الفيديو إلى نموذج الرؤية المحلي...');
+  await submitSeeHearAnalysis(question, frames);
+  setWatchStatus('انتهى تحليل مقطع الفيديو.');
+}
+
+async function transcribeRecentAudio() {
+  const watch = state.seeHear;
+  if (state.busy) return toast('أبو حميد يعالج طلباً آخر حالياً.');
+  if (!watch.active) return;
+  const micSamples = flattenWatchAudio('mic');
+  const systemSamples = flattenWatchAudio('system');
+  if (!micSamples.length && !systemSamples.length) {
+    toast('لم ألتقط صوتاً كافياً بعد. تأكد من تشغيل المايك أو صوت الكمبيوتر.');
+    return;
+  }
+
+  $('analyzeRecentAudioButton').disabled = true;
+  setWatchStatus('أبو حميد يحوّل آخر 15 ثانية من الصوت إلى نص محلياً...');
+  try {
+    const transcripts = [];
+    if (micSamples.length) {
+      const result = await window.abuHumaid.transcribeAudio(createWavBytes(micSamples));
+      const text = String(result.text || '').trim();
+      $('watchMicTranscript').textContent = text || 'لم يتم التعرف على كلام واضح.';
+      if (text) transcripts.push('ما التقطه المايك: ' + text);
+    }
+    if (systemSamples.length) {
+      const result = await window.abuHumaid.transcribeAudio(createWavBytes(systemSamples));
+      const text = String(result.text || '').trim();
+      $('watchSystemTranscript').textContent = text || 'لم يتم التعرف على كلام واضح.';
+      if (text) transcripts.push('ما التقطه صوت الكمبيوتر: ' + text);
+    }
+    if (!transcripts.length) {
+      setWatchStatus('لم يتم التعرف على كلام واضح في التسجيل.');
+      return;
+    }
+    const question = [
+      $('watchQuestionInput').value.trim() || 'حلل ما سمعته واشرح أهم ما قيل.',
+      ...transcripts
+    ].join('\n\n');
+    setWatchStatus('تم تحويل الصوت محلياً. أبو حميد يحلل النص الآن...');
+    await submitSeeHearAnalysis(question, []);
+    setWatchStatus('انتهى تحليل الصوت.');
+  } catch (error) {
+    setWatchStatus('تعذر تحليل الصوت: ' + error.message, true);
+  } finally {
+    $('analyzeRecentAudioButton').disabled = false;
+  }
+}
+
 async function initialize() {
   try {
     [state.info, state.settings, state.history] = await Promise.all([
@@ -881,5 +1393,35 @@ $('promptInput').addEventListener('keydown', (event) => {
   }
 });
 $('messages').addEventListener('mouseup', () => setTimeout(handleSelection, 0));
-$('watchButton').addEventListener('click', () => toast('ميزة شوف واسمع لم تُوصل بعد، ولن أفعّل التقاط الشاشة أو الصوت دون اكتمالها.'));
+
+$('watchButton').addEventListener('click', openWatchModal);
+$('refreshScreenSourcesButton').addEventListener('click', loadScreenSources);
+$('closeWatchButton').addEventListener('click', async () => {
+  await stopSeeHear();
+  $('watchModal').classList.add('hidden');
+});
+$('watchModal').addEventListener('click', async (event) => {
+  if (event.target === $('watchModal')) {
+    await stopSeeHear();
+    $('watchModal').classList.add('hidden');
+  }
+});
+$('stopWatchButton').addEventListener('click', async () => {
+  await stopSeeHear();
+  $('watchSession').classList.add('hidden');
+  $('watchSourcePicker').classList.remove('hidden');
+});
+$('watchMicEnabled').addEventListener('change', () => setWatchMicEnabled($('watchMicEnabled').checked));
+$('analyzeCurrentFrameButton').addEventListener('click', analyzeCurrentScreen);
+$('analyzeVideoBufferButton').addEventListener('click', analyzeRecentVideo);
+$('analyzeRecentAudioButton').addEventListener('click', transcribeRecentAudio);
+$('askAboutScreenButton').addEventListener('click', async () => {
+  if (!state.seeHear.active) return toast('ابدأ المشاهدة أولاً حتى أقدر أحلل الشاشة.');
+  const question = $('watchQuestionInput').value.trim();
+  if (!question) return toast('اكتب سؤالك عن الشاشة أولاً.');
+  captureWatchFrame();
+  const frame = state.seeHear.frames[state.seeHear.frames.length - 1];
+  await submitSeeHearAnalysis(question + getCursorContext(), frame ? [frame] : []);
+});
+
 initialize();
