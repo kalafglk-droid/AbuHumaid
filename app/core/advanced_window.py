@@ -29,13 +29,14 @@ FOLDERS = {
 }
 
 class AdvancedWindow:
-    def __init__(self, parent):
+    def __init__(self, parent, engine=None):
         self.win = tk.Toplevel(parent)
         self.win.title("أبو حميد | المهام المتقدمة")
         self.win.geometry("880x680")
         self.win.minsize(760, 560)
         self.win.configure(bg=BG)
-        self.engine, self.router = LocalModelEngine(), CommandRouter()
+        self.owns_engine = engine is None
+        self.engine, self.router = engine or LocalModelEngine(), CommandRouter()
         self.events, self.pending, self.target_hwnd = queue.Queue(), [], None
         self.busy, self.settings = False, load_settings()
         self._ui()
@@ -260,9 +261,10 @@ class AdvancedWindow:
             self.win.after(200, self._poll)
 
     def _on_destroy(self, event):
-        if event.widget is self.win:
+        if event.widget is self.win and self.owns_engine:
             self.engine.stop()
 
     def close(self):
-        self.engine.stop()
+        if self.owns_engine:
+            self.engine.stop()
         self.win.destroy()
