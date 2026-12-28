@@ -1,8 +1,11 @@
-__pycache__/
-*.py[cod]
-/build/
-/dist/
-/artifacts/
+node_modules/
+release/
+dist/
+build/
+artifacts/
 *.spec
 .venv/
 venv/
+*.log
+.env
+.DS_Store
