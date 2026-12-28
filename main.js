@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, execFile } = require('node:child_process');
-const { createHash } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 
@@ -54,6 +54,8 @@ function writeJson(filePath, value) {
 
 function settingsPath() { return path.join(dataDirectory, 'settings.json'); }
 function historyPath() { return path.join(dataDirectory, 'conversations.json'); }
+function memoryPath() { return path.join(dataDirectory, 'memory.json'); }
+function readMemoryStore() { return readJson(memoryPath(), { items: [] }); }
 
 function defaultSettings() {
   return {
@@ -446,6 +448,101 @@ app.whenReady().then(() => {
     if (!history || !Array.isArray(history.threads)) throw new Error('بيانات المحادثات غير صالحة.');
     writeJson(historyPath(), history);
     return true;
+  });
+
+  ipcMain.handle('memory:get', () => readMemoryStore());
+
+  ipcMain.handle('memory:save', (_event, input) => {
+    if (!input || typeof input !== 'object') throw new Error('بيانات الذاكرة غير صالحة.');
+    const title = String(input.title || '').trim().slice(0, 100);
+    const category = String(input.category || 'عام').trim().slice(0, 60) || 'عام';
+    const content = String(input.content || '').trim().slice(0, 3000);
+    if (!title || !content) throw new Error('اكتب عنوان الذاكرة ومحتواها أولاً.');
+
+    const store = readMemoryStore();
+    if (!Array.isArray(store.items)) store.items = [];
+    const now = new Date().toISOString();
+    const existing = input.id ? store.items.find((item) => item.id === input.id) : null;
+    if (existing) {
+      existing.title = title;
+      existing.category = category;
+      existing.content = content;
+      existing.updatedAt = now;
+    } else {
+      if (store.items.length >= 300) throw new Error('وصلت الذاكرة إلى حد 300 عنصر. احذف ما لم تعد تحتاجه.');
+      store.items.unshift({ id: randomUUID(), title, category, content, createdAt: now, updatedAt: now });
+    }
+    writeJson(memoryPath(), store);
+    return store;
+  });
+
+  ipcMain.handle('memory:delete', (_event, id) => {
+    const store = readMemoryStore();
+    const before = store.items.length;
+    store.items = store.items.filter((item) => item.id !== String(id || ''));
+    if (store.items.length === before) return store;
+    writeJson(memoryPath(), store);
+    return store;
+  });
+
+  ipcMain.handle('memory:suggest', async (_event, messages) => {
+    if (!Array.isArray(messages) || messages.length === 0) return { suggestions: [] };
+    const settings = readJson(settingsPath(), defaultSettings());
+    await ensureModelServer(settings);
+    const compactMessages = messages
+      .filter((item) => item && (item.role === 'user' || item.role === 'assistant'))
+      .slice(-30)
+      .map((item) => ({ role: item.role, content: String(item.content || '').slice(0, 2500) }));
+    if (!compactMessages.some((item) => item.role === 'user')) return { suggestions: [] };
+
+    const prompt = [
+      {
+        role: 'system',
+        content: [
+          'أنت أداة اقتراح ذاكرة لأبو حميد. اقرأ المحادثة واستخرج فقط معلومات ثابتة ومفيدة مستقبلاً صرّح بها المستخدم بنفسه.',
+          'لا تحفظ الأمور المؤقتة، ولا تستنتج حقائق لم يذكرها المستخدم.',
+          'لا تقترح كلمات مرور أو رموز دخول أو أرقام حسابات أو عناوين منزلية دقيقة أو بيانات تعريفية حساسة.',
+          'تجنب المعلومات الصحية أو العرقية أو الدينية أو السياسية أو الجنسية أو السجل الجنائي.',
+          'اقترح بحد أقصى 5 ذكريات قصيرة. إذا لم توجد معلومات مناسبة فأعد مصفوفة فارغة.',
+          'أعد JSON فقط بهذا الشكل: {"suggestions":[{"title":"عنوان","category":"مشروع أو تفضيل أو جهاز أو عام","content":"المعلومة بصياغة واضحة"}]}.'
+        ].join('\n')
+      },
+      {
+        role: 'user',
+        content: JSON.stringify(compactMessages)
+      }
+    ];
+    const baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
+    const response = await fetch(baseUrl + '/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: settings.model.name || 'AbuHumaid',
+        messages: prompt,
+        temperature: 0.2,
+        stream: false,
+        response_format: { type: 'json_object' }
+      }),
+      signal: AbortSignal.timeout(90000)
+    });
+    const body = await response.text();
+    if (!response.ok) throw new Error('تعذر اقتراح الذكريات: ' + body.slice(0, 300));
+    const result = JSON.parse(body);
+    const raw = result?.choices?.[0]?.message?.content;
+    let parsed;
+    try {
+      parsed = JSON.parse(typeof raw === 'string' ? raw : '');
+    } catch {
+      return { suggestions: [] };
+    }
+    const suggestions = Array.isArray(parsed.suggestions) ? parsed.suggestions.slice(0, 5) : [];
+    return {
+      suggestions: suggestions.map((item) => ({
+        title: String(item.title || '').trim().slice(0, 100),
+        category: String(item.category || 'عام').trim().slice(0, 60),
+        content: String(item.content || '').trim().slice(0, 1500)
+      })).filter((item) => item.title && item.content)
+    };
   });
 
   ipcMain.handle('voice:start', () => startVoiceAgent());
