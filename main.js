@@ -3,6 +3,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const { spawn, execFile } = require('node:child_process');
 const { createHash, randomUUID } = require('node:crypto');
 const { Readable, Transform } = require('node:stream');
@@ -57,11 +58,28 @@ function historyPath() { return path.join(dataDirectory, 'conversations.json'); 
 function memoryPath() { return path.join(dataDirectory, 'memory.json'); }
 function readMemoryStore() { return readJson(memoryPath(), { items: [] }); }
 
+
+function currentPerformanceMode(settings = readJson(settingsPath(), defaultSettings())) {
+  const mode = settings?.performance?.mode;
+  return ['gaming', 'balanced', 'work'].includes(mode) ? mode : 'balanced';
+}
+
+function stopModelServer() {
+  const current = modelProcess;
+  if (!current) return { stopped: true, wasRunning: false };
+  modelProcess = null;
+  modelProcessError = null;
+  try { current.kill(); } catch {}
+  emitModelEvent({ event: 'status', status: 'stopped', message: 'تم إيقاف نموذج اللغة لتحرير الذاكرة' });
+  return { stopped: true, wasRunning: true };
+}
+
 function defaultSettings() {
   return {
     model: { baseUrl: 'http://127.0.0.1:1234/v1', name: 'AbuHumaid', temperature: 0.7 },
     speech: { wakeWordEnabled: false, speakReplies: false, locale: 'ar-JO' },
-    appearance: { theme: 'dark', sidebarCollapsed: false }
+    appearance: { theme: 'dark', sidebarCollapsed: false },
+    performance: { mode: 'balanced' }
   };
 }
 
@@ -373,6 +391,12 @@ async function ensureModelServer(settings) {
   const modelUrl = new URL(baseUrl);
   const port = modelUrl.port || '1234';
   const modelName = settings.model.name || 'AbuHumaid';
+  const mode = currentPerformanceMode(settings);
+  const profile = {
+    gaming: { threads: 1, context: 2048, batch: 256, ubatch: 64, priority: 12 },
+    balanced: { threads: 2, context: 3072, batch: 384, ubatch: 96, priority: 8 },
+    work: { threads: 4, context: 4096, batch: 512, ubatch: 128, priority: 0 }
+  }[mode];
 
   emitModelEvent({ event: 'status', status: 'starting', message: 'تشغيل نموذج أبو حميد على المعالج' });
   modelProcessError = null;
@@ -380,11 +404,11 @@ async function ensureModelServer(settings) {
     '--host', '127.0.0.1',
     '--port', port,
     '--model', modelPath,
-    '--ctx-size', '4096',
-    '--threads', '4',
-    '--threads-batch', '4',
-    '--batch-size', '512',
-    '--ubatch-size', '128',
+    '--ctx-size', String(profile.context),
+    '--threads', String(profile.threads),
+    '--threads-batch', String(profile.threads),
+    '--batch-size', String(profile.batch),
+    '--ubatch-size', String(profile.ubatch),
     '--n-gpu-layers', '0',
     '--prio', '-1',
     '--jinja',
@@ -397,26 +421,29 @@ async function ensureModelServer(settings) {
     windowsHide: true
   });
 
-  modelProcess.stdout.setEncoding('utf8');
-  modelProcess.stdout.on('data', (chunk) => {
+  const serverChild = modelProcess;
+  try { os.setPriority(serverChild.pid, profile.priority); } catch {}
+
+  serverChild.stdout.setEncoding('utf8');
+  serverChild.stdout.on('data', (chunk) => {
     const line = String(chunk).trim();
     if (line) emitModelEvent({ event: 'log', message: line.slice(-350) });
   });
-  modelProcess.stderr.setEncoding('utf8');
-  modelProcess.stderr.on('data', (chunk) => {
+  serverChild.stderr.setEncoding('utf8');
+  serverChild.stderr.on('data', (chunk) => {
     const line = String(chunk).trim();
     if (line) emitModelEvent({ event: 'log', message: line.slice(-350) });
   });
-  modelProcess.once('error', (error) => {
+  serverChild.once('error', (error) => {
     modelProcessError = new Error('تعذر تشغيل محرك النموذج: ' + error.message);
     emitModelEvent({ event: 'error', message: modelProcessError.message });
   });
-  modelProcess.once('exit', (code) => {
+  serverChild.once('exit', (code) => {
     if (code !== 0 && code !== null) {
       modelProcessError = new Error('توقف محرك النموذج برمز ' + code);
       emitModelEvent({ event: 'error', message: modelProcessError.message });
     }
-    modelProcess = null;
+    if (modelProcess === serverChild) modelProcess = null;
   });
 
   await waitForLocalModel(baseUrl);
@@ -451,8 +478,15 @@ app.whenReady().then(() => {
       ...current, ...partial,
       model: { ...current.model, ...(partial && partial.model ? partial.model : {}) },
       speech: { ...current.speech, ...(partial && partial.speech ? partial.speech : {}) },
-      appearance: { ...current.appearance, ...(partial && partial.appearance ? partial.appearance : {}) }
+      appearance: { ...current.appearance, ...(partial && partial.appearance ? partial.appearance : {}) },
+      performance: { ...current.performance, ...(partial && partial.performance ? partial.performance : {}) }
     };
+    if (!['gaming', 'balanced', 'work'].includes(next.performance.mode)) {
+      throw new Error('وضع الأداء غير معروف.');
+    }
+    if (currentPerformanceMode(current) !== currentPerformanceMode(next)) {
+      stopModelServer();
+    }
     if (next.model.baseUrl && !isLoopbackUrl(next.model.baseUrl)) {
       throw new Error('عنوان النموذج يجب أن يكون محلياً على هذا الجهاز (127.0.0.1 أو localhost).');
     }
@@ -682,6 +716,7 @@ app.whenReady().then(() => {
       const confirmed = actionResults.filter((item) => item.success).map((item) => '✓ ' + item.message);
       const rejected = actionResults.filter((item) => !item.success).map((item) => '• ' + item.message);
       const responseText = [envelope.reply, ...confirmed, ...rejected].filter(Boolean).join('\n');
+      if (usingBundledModel && currentPerformanceMode(settings) === 'gaming') stopModelServer();
       return { content: responseText || rawText, actions: actionResults };
     } catch (error) {
       if (error.name === 'AbortError') throw new Error('انتهت مهلة انتظار النموذج المحلي.');
@@ -700,7 +735,7 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   stopVoiceAgent();
-  if (modelProcess && !modelProcess.killed) { try { modelProcess.kill(); } catch {} }
+  stopModelServer();
 });
 
 app.on('window-all-closed', () => {
