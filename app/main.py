@@ -6,9 +6,10 @@ from tkinter import filedialog, messagebox, ttk
 
 from core.commands import CommandRouter
 from core.storage import load_settings, log_action, recent_actions, save_settings
+from core.advanced_window import AdvancedWindow
 
 APP_NAME = "أبو حميد"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 BG = "#101820"
 PANEL = "#18232e"
 PANEL_2 = "#202e3b"
@@ -142,7 +143,7 @@ class AbuHumaidApp:
         tk.Label(info,
                  text="لن أرسل أوامرك إلى خدمة سحابية. المرحلة التالية هي ربط نموذج GGUF صغير عبر llama.cpp، ثم إضافة مراقبة واجهات Windows UI Automation. لن يتم تفعيل تنفيذ حر لأوامر النظام.",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 10), anchor="e", justify="right", wraplength=820).pack(fill="x")
-        self._button(info, "إعداد النموذج المحلي", lambda: self.show_page("settings"), small=True).pack(anchor="e", pady=(14, 0))
+        self._button(info, "فتح لوحة المهام المحلية", lambda: AdvancedWindow(self.root), small=True).pack(anchor="e", pady=(14, 0))
 
     def _history_page(self) -> None:
         self._card(self.content, "سجل النشاط", "يعرض الأوامر التي نفذها أبو حميد ونتيجتها. السجل محفوظ على جهازك فقط.")
