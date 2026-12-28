@@ -9,5 +9,14 @@ contextBridge.exposeInMainWorld('abuHumaid', {
   getHistory: () => ipcRenderer.invoke('history:get'),
   saveHistory: (history) => ipcRenderer.invoke('history:save', history),
   pickFiles: () => ipcRenderer.invoke('files:pick'),
-  sendToModel: (payload) => ipcRenderer.invoke('model:chat', payload)
+  sendToModel: (payload) => ipcRenderer.invoke('model:chat', payload),
+  startVoice: () => ipcRenderer.invoke('voice:start'),
+  stopVoice: () => ipcRenderer.invoke('voice:stop'),
+  controlVoice: (command) => ipcRenderer.invoke('voice:control', command),
+  onVoiceEvent: (callback) => {
+    if (typeof callback !== 'function') throw new TypeError('Voice event callback must be a function.');
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('voice:event', listener);
+    return () => ipcRenderer.removeListener('voice:event', listener);
+  }
 });
