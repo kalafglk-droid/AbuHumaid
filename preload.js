@@ -13,6 +13,12 @@ contextBridge.exposeInMainWorld('abuHumaid', {
   startVoice: () => ipcRenderer.invoke('voice:start'),
   stopVoice: () => ipcRenderer.invoke('voice:stop'),
   controlVoice: (command) => ipcRenderer.invoke('voice:control', command),
+  onModelEvent: (callback) => {
+    if (typeof callback !== 'function') throw new TypeError('Model event callback must be a function.');
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('model:event', listener);
+    return () => ipcRenderer.removeListener('model:event', listener);
+  },
   onVoiceEvent: (callback) => {
     if (typeof callback !== 'function') throw new TypeError('Voice event callback must be a function.');
     const listener = (_event, payload) => callback(payload);
