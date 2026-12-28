@@ -79,6 +79,7 @@ function stopModelServer() {
 function defaultSettings() {
   return {
     model: { baseUrl: 'http://127.0.0.1:1234/v1', name: 'AbuHumaid', temperature: 0.7 },
+    vision: { baseUrl: '', name: '' },
     speech: { wakeWordEnabled: false, speakReplies: false, locale: 'ar-JO' },
     appearance: {
       theme: 'dark', sidebarCollapsed: false,
@@ -628,6 +629,7 @@ app.whenReady().then(() => {
     const next = {
       ...current, ...partial,
       model: { ...current.model, ...(partial && partial.model ? partial.model : {}) },
+      vision: { ...current.vision, ...(partial && partial.vision ? partial.vision : {}) },
       speech: { ...current.speech, ...(partial && partial.speech ? partial.speech : {}) },
       appearance: { ...current.appearance, ...(partial && partial.appearance ? partial.appearance : {}) },
       performance: { mode: 'balanced', ...current.performance, ...(partial && partial.performance ? partial.performance : {}) }
@@ -652,6 +654,11 @@ app.whenReady().then(() => {
     next.appearance.animatedBackground = Boolean(next.appearance.animatedBackground);
     if (next.model.baseUrl && !isLoopbackUrl(next.model.baseUrl)) {
       throw new Error('عنوان النموذج يجب أن يكون محلياً على هذا الجهاز (127.0.0.1 أو localhost).');
+    }
+    next.vision.baseUrl = String(next.vision.baseUrl || '').trim().replace(/\\/+$/, '');
+    next.vision.name = String(next.vision.name || '').trim().slice(0, 100);
+    if (next.vision.baseUrl && !isLoopbackUrl(next.vision.baseUrl)) {
+      throw new Error('عنوان نموذج الرؤية يجب أن يكون محلياً على هذا الجهاز (127.0.0.1 أو localhost).');
     }
     if (currentPerformanceMode(current) !== currentPerformanceMode(next)) stopModelServer();
     writeJson(settingsPath(), next);
@@ -834,10 +841,28 @@ app.whenReady().then(() => {
         images.push({ type: 'image_url', image_url: { url: item.dataUrl } });
       }
     }
-    if (usingBundledModel && images.length) {
-      if (currentPerformanceMode(settings) === 'gaming') stopModelServer();
-      throw new Error('النموذج المدمج في أبو حميد نصي ولا يحلل الصور حالياً. استخدم خادماً محلياً بنموذج رؤية من الإعدادات لتحليل الصور.');
+    let usingBundledModel = false;
+    let baseUrl = '';
+    let modelName = '';
+
+    if (images.length && settings.vision && settings.vision.baseUrl) {
+      baseUrl = String(settings.vision.baseUrl).replace(/\\/+$/, '');
+      if (!isLoopbackUrl(baseUrl)) throw new Error('عنوان نموذج الرؤية يجب أن يكون محلياً.');
+      if (!await isModelEndpointReady(baseUrl)) {
+        throw new Error('خادم نموذج الرؤية غير متصل. شغّل نموذجاً محلياً يدعم الصور ثم أعد المحاولة.');
+      }
+      modelName = settings.vision.name || 'local-vision-model';
+    } else {
+      usingBundledModel = await ensureModelServer(settings);
+      baseUrl = String(settings.model.baseUrl || '').replace(/\\/+$/, '');
+      if (!isLoopbackUrl(baseUrl)) throw new Error('رفض الاتصال: عنوان النموذج ليس محلياً.');
+      modelName = settings.model.name || 'AbuHumaid';
+      if (usingBundledModel && images.length) {
+        if (currentPerformanceMode(settings) === 'gaming') stopModelServer();
+        throw new Error('النموذج المدمج في أبو حميد نصي ولا يحلل الصور. أضف عنوان خادم نموذج رؤية محلياً في إعدادات الرؤية لتفعيل تحليل الشاشة والصور.');
+      }
     }
+
     const lastUserIndex = messages.map((m) => m.role).lastIndexOf('user');
     if (lastUserIndex >= 0 && (extraText.length || images.length)) {
       const textPart = String(messages[lastUserIndex].content || '') + extraText.join('');
@@ -879,7 +904,7 @@ app.whenReady().then(() => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: settings.model.name || 'AbuHumaid',
+          model: modelName,
           messages,
           temperature: Number(settings.model.temperature ?? 0.7),
           stream: false,
