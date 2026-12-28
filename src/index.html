@@ -36,7 +36,7 @@
         <button class="sidebar-settings" id="settingsButton">
           <span>⚙</span><span>الإعدادات</span>
         </button>
-        <div class="version-line" id="versionLine">الإصدار 0.3.0</div>
+        <div class="version-line" id="versionLine">الإصدار 0.4.0</div>
       </div>
     </aside>
 
@@ -114,6 +114,16 @@
           <input id="modelNameInput" type="text" spellcheck="false" placeholder="AbuHumaid">
           <p class="settings-help">اترك القيم الافتراضية لاستخدام النموذج المدمج. يُنزّل ملف Qwen3 المحلي (نحو 484MB) عند أول رسالة فقط، وبعدها يعمل دون إنترنت. يمكنك إدخال خادم محلي آخر إذا كان يعمل على هذا الجهاز.</p>
           <p class="settings-help">النموذج المدمج نصي ولا يحلل الصور. تحليل الصور يتطلب خادماً محلياً بنموذج يدعم الرؤية.</p>
+        </section>
+        <section class="settings-section">
+          <h3>إدارة موارد الجهاز</h3>
+          <label for="performanceModeInput">وضع الأداء</label>
+          <select id="performanceModeInput">
+            <option value="gaming">اللعب: أقل استهلاكاً وتحرير الذاكرة بعد كل رد</option>
+            <option value="balanced">متوازن: استخدام متوسط للمعالج والذاكرة</option>
+            <option value="work">العمل: سرعة أعلى مع استخدام موارد أكثر</option>
+          </select>
+          <p class="settings-help">وضع اللعب يُبقي مستمع «أبو حميد» الخفيف فقط أثناء الانتظار، ويوقف نموذج اللغة بعد انتهاء الرد لتحرير الذاكرة. لا يحجز التطبيق جزءاً ثابتاً من RAM، بل يتحكم بتشغيل النموذج وعدد خيوط المعالج وأولوية العملية.</p>
         </section>
         <section class="settings-section">
           <h3>الصوت والنداء</h3>
