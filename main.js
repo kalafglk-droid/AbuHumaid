@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, desktopCapturer, session, screen } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -14,6 +14,7 @@ let dataDirectory;
 let voiceProcess = null;
 let modelProcess = null;
 let modelProcessError = null;
+let selectedDisplaySourceId = null;
 
 function ensureDirectory(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -473,9 +474,149 @@ function createWindow() {
 app.whenReady().then(() => {
   dataDirectory = resolveDataDirectory();
 
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    const isAppWindow = Boolean(mainWindow && webContents.id === mainWindow.webContents.id);
+    if (isAppWindow && (permission === 'media' || permission === 'display-capture')) {
+      return callback(true);
+    }
+    callback(false);
+  });
+
+  session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
+    if (!mainWindow || !selectedDisplaySourceId) return callback(null);
+    try {
+      const sources = await desktopCapturer.getSources({
+        types: ['screen', 'window'],
+        thumbnailSize: { width: 0, height: 0 }
+      });
+      const selected = sources.find((source) => source.id === selectedDisplaySourceId);
+      if (!selected) {
+        selectedDisplaySourceId = null;
+        return callback(null);
+      }
+      const grant = { video: selected };
+      if (process.platform === 'win32') grant.audio = 'loopback';
+      callback(grant);
+    } catch {
+      callback(null);
+    }
+  });
+
+
   ipcMain.handle('app:get-info', () => ({
     version: app.getVersion(), dataDirectory, platform: process.platform
   }));
+
+  ipcMain.handle('screen:list-sources', async () => {
+    const sources = await desktopCapturer.getSources({
+      types: ['screen', 'window'],
+      thumbnailSize: { width: 220, height: 135 },
+      fetchWindowIcons: true
+    });
+    return sources.slice(0, 20).map((source) => ({
+      id: source.id,
+      name: source.name,
+      thumbnailUrl: source.thumbnail && !source.thumbnail.isEmpty()
+        ? source.thumbnail.toDataURL() : null
+    }));
+  });
+
+  ipcMain.on('screen:select-source', async (event, sourceId) => {
+    try {
+      const id = String(sourceId || '');
+      const sources = await desktopCapturer.getSources({
+        types: ['screen', 'window'],
+        thumbnailSize: { width: 0, height: 0 }
+      });
+      if (!sources.some((source) => source.id === id)) {
+        event.sender.send('screen:selection-error', { message: 'مصدر الشاشة لم يعد متاحاً. حدّث القائمة وحاول مرة ثانية.' });
+        return;
+      }
+      selectedDisplaySourceId = id;
+    } catch (error) {
+      event.sender.send('screen:selection-error', { message: error.message || 'تعذر اختيار مصدر الشاشة.' });
+    }
+  });
+
+  ipcMain.handle('screen:get-cursor', () => {
+    const point = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(point);
+    const bounds = display.bounds;
+    return {
+      x: point.x,
+      y: point.y,
+      relativeX: point.x - bounds.x,
+      relativeY: point.y - bounds.y,
+      screenWidth: bounds.width,
+      screenHeight: bounds.height
+    };
+  });
+
+  ipcMain.handle('audio:transcribe', async (_event, payload) => {
+    let audioBytes;
+    if (payload instanceof Uint8Array) audioBytes = Buffer.from(payload);
+    else if (payload instanceof ArrayBuffer) audioBytes = Buffer.from(payload);
+    else throw new Error('بيانات الصوت غير صالحة.');
+    if (audioBytes.length < 44 || audioBytes.length > 20 * 1024 * 1024 ||
+        audioBytes.toString('ascii', 0, 4) !== 'RIFF' ||
+        audioBytes.toString('ascii', 8, 12) !== 'WAVE') {
+      throw new Error('ملف الصوت غير صالح أو حجمه أكبر من المسموح.');
+    }
+
+    const audioPath = path.join(dataDirectory, 'attachments', 'see-hear-' + randomUUID() + '.wav');
+    fs.writeFileSync(audioPath, audioBytes);
+    const modelParent = path.join(dataDirectory, 'models');
+    const executable = app.isPackaged
+      ? path.join(process.resourcesPath, 'voice', 'voice-agent.exe')
+      : (process.env.PYTHON_EXECUTABLE || 'python');
+    const args = app.isPackaged
+      ? ['--transcribe', audioPath, modelParent]
+      : [path.join(__dirname, 'tools', 'voice_agent.py'), '--transcribe', audioPath, modelParent];
+
+    try {
+      return await new Promise((resolve, reject) => {
+        const child = spawn(executable, args, {
+          cwd: __dirname,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          windowsHide: true
+        });
+        let stdout = '';
+        let stderr = '';
+        let timedOut = false;
+        const timeout = setTimeout(() => {
+          timedOut = true;
+          try { child.kill(); } catch {}
+          reject(new Error('انتهت مهلة تحليل الصوت المحلي.'));
+        }, 180000);
+
+        child.stdout.setEncoding('utf8');
+        child.stdout.on('data', (chunk) => { stdout += chunk; });
+        child.stderr.setEncoding('utf8');
+        child.stderr.on('data', (chunk) => { stderr += chunk; });
+        child.once('error', (error) => {
+          clearTimeout(timeout);
+          reject(new Error('تعذر تشغيل محرك تحليل الصوت: ' + error.message));
+        });
+        child.once('exit', (code) => {
+          clearTimeout(timeout);
+          if (timedOut) return;
+          if (code !== 0) return reject(new Error(stderr.slice(-500) || 'تعذر تحليل الصوت.'));
+          const lines = stdout.split(/\r?\n/).filter(Boolean);
+          let transcript = '';
+          for (const line of lines) {
+            try {
+              const event = JSON.parse(line);
+              if (event.event === 'transcription') transcript = String(event.text || '');
+              if (event.event === 'error') return reject(new Error(event.message || 'تعذر تحليل الصوت.'));
+            } catch {}
+          }
+          resolve({ text: transcript });
+        });
+      });
+    } finally {
+      try { fs.unlinkSync(audioPath); } catch {}
+    }
+  });
   ipcMain.handle('settings:get', () => readJson(settingsPath(), defaultSettings()));
   ipcMain.handle('settings:save', (_event, partial) => {
     const current = readJson(settingsPath(), defaultSettings());
