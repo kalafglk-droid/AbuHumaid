@@ -113,7 +113,12 @@
           <label for="modelNameInput">اسم النموذج لدى الخادم</label>
           <input id="modelNameInput" type="text" spellcheck="false" placeholder="AbuHumaid">
           <p class="settings-help">اترك القيم الافتراضية لاستخدام النموذج المدمج. يُنزّل ملف Qwen3 المحلي (نحو 484MB) عند أول رسالة فقط، وبعدها يعمل دون إنترنت. يمكنك إدخال خادم محلي آخر إذا كان يعمل على هذا الجهاز.</p>
-          <p class="settings-help">النموذج المدمج نصي ولا يحلل الصور. تحليل الصور يتطلب خادماً محلياً بنموذج يدعم الرؤية.</p>
+          <p class="settings-help">النموذج المدمج نصي. إذا أردت تحليل الصور والشاشة، شغّل خادم نموذج رؤية محلياً متوافقاً مع OpenAI API، ثم أدخل عنوانه أدناه.</p>
+          <label for="visionUrlInput">عنوان خادم نموذج الرؤية (اختياري)</label>
+          <input id="visionUrlInput" type="url" spellcheck="false" placeholder="http://127.0.0.1:1235/v1">
+          <label for="visionNameInput">اسم نموذج الرؤية لدى الخادم</label>
+          <input id="visionNameInput" type="text" spellcheck="false" placeholder="local-vision-model">
+          <p class="settings-help">يجب أن يكون الخادم على نفس الجهاز. لا يقوم أبو حميد بتنزيل نموذج الرؤية تلقائياً، ولا يرسل اللقطات إلى الإنترنت.</p>
         </section>
         <section class="settings-section">
           <h3>إدارة موارد الجهاز</h3>
