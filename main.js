@@ -337,13 +337,13 @@ async function waitForLocalModel(baseUrl) {
 async function ensureModelServer(settings) {
   const baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
   if (!isLoopbackUrl(baseUrl)) throw new Error('عنوان النموذج يجب أن يكون محلياً.');
-  if (await isModelEndpointReady(baseUrl)) {
-    emitModelEvent({ event: 'status', status: 'ready', message: 'النموذج المحلي متصل' });
-    return;
-  }
   if (modelProcess && modelProcess.exitCode === null) {
     await waitForLocalModel(baseUrl);
-    return;
+    return true;
+  }
+  if (await isModelEndpointReady(baseUrl)) {
+    emitModelEvent({ event: 'status', status: 'ready', message: 'النموذج المحلي متصل' });
+    return false;
   }
   if (!app.isPackaged) {
     throw new Error('في وضع التطوير شغّل خادم نموذج محلياً، أو استخدم نسخة التثبيت التي تتضمن المحرك.');
@@ -403,6 +403,7 @@ async function ensureModelServer(settings) {
 
   await waitForLocalModel(baseUrl);
   emitModelEvent({ event: 'status', status: 'ready', message: 'أبو حميد جاهز للمحادثة' });
+  return true;
 }
 
 function createWindow() {
@@ -485,7 +486,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('model:chat', async (_event, payload) => {
     const settings = readJson(settingsPath(), defaultSettings());
-    await ensureModelServer(settings);
+    const usingBundledModel = await ensureModelServer(settings);
     const baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
     if (!isLoopbackUrl(baseUrl)) throw new Error('رفض الاتصال: عنوان النموذج ليس محلياً.');
     if (!payload || !Array.isArray(payload.messages)) throw new Error('صيغة المحادثة غير صحيحة.');
@@ -498,6 +499,9 @@ app.whenReady().then(() => {
       } else if (item.kind === 'image' && typeof item.dataUrl === 'string') {
         images.push({ type: 'image_url', image_url: { url: item.dataUrl } });
       }
+    }
+    if (usingBundledModel && images.length) {
+      throw new Error('النموذج المدمج في أبو حميد نصي ولا يحلل الصور حالياً. استخدم خادماً محلياً بنموذج رؤية من الإعدادات لتحليل الصور.');
     }
     const lastUserIndex = messages.map((m) => m.role).lastIndexOf('user');
     if (lastUserIndex >= 0 && (extraText.length || images.length)) {
@@ -533,7 +537,7 @@ app.whenReady().then(() => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: settings.model.name || 'local-model',
+          model: settings.model.name || 'AbuHumaid',
           messages,
           temperature: Number(settings.model.temperature ?? 0.7),
           stream: false,
