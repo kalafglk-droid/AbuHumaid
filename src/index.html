@@ -30,6 +30,9 @@
 
       <div class="sidebar-bottom">
         <div class="local-note"><span class="local-dot"></span><span>بياناتك محفوظة على جهازك</span></div>
+        <button class="sidebar-memory" id="memoryButton">
+          <span>◇</span><span>الذاكرة</span>
+        </button>
         <button class="sidebar-settings" id="settingsButton">
           <span>⚙</span><span>الإعدادات</span>
         </button>
@@ -54,6 +57,7 @@
           <button class="watch-button" id="watchButton" disabled title="ميزة شوف واسمع لم تُوصل بعد">
             <span>◉</span> شوف واسمع <small>قيد التطوير</small>
           </button>
+          <button class="icon-button memory-mobile" id="memoryMobileButton" title="الذاكرة" aria-label="الذاكرة">◇</button>
           <button class="icon-button settings-mobile" id="settingsMobileButton" title="الإعدادات" aria-label="الإعدادات">⚙</button>
         </div>
       </header>
@@ -134,6 +138,51 @@
         <span id="settingsFeedback" role="status"></span>
         <button class="primary-button" id="saveSettingsButton">حفظ الإعدادات</button>
       </footer>
+    </section>
+  </div>
+
+  <div class="modal-backdrop hidden" id="memoryModal" role="dialog" aria-modal="true" aria-labelledby="memoryTitle">
+    <section class="memory-dialog">
+      <header class="settings-header">
+        <div><h2 id="memoryTitle">ذاكرة أبو حميد</h2><p>معلومات محفوظة تساعدني أفهم تفضيلاتك ومشاريعك مستقبلاً.</p></div>
+        <button class="icon-button" id="closeMemoryButton" aria-label="إغلاق">×</button>
+      </header>
+      <div class="memory-layout">
+        <section class="memory-editor">
+          <div class="memory-section-title"><strong id="memoryEditorTitle">إضافة ذكرى</strong><span>تبقى على جهازك</span></div>
+          <label for="memoryNameInput">عنوان الذكرى</label>
+          <input id="memoryNameInput" type="text" maxlength="100" placeholder="مثلاً: مواصفات جهازي">
+          <label for="memoryCategoryInput">التصنيف أو المجلد</label>
+          <input id="memoryCategoryInput" type="text" maxlength="60" list="memoryCategories" placeholder="عام، المشاريع، الجهاز...">
+          <datalist id="memoryCategories">
+            <option value="المشاريع"></option>
+            <option value="تفضيلات"></option>
+            <option value="إعدادات الجهاز"></option>
+            <option value="العمل"></option>
+            <option value="عام"></option>
+          </datalist>
+          <label for="memoryContentInput">المعلومة</label>
+          <textarea id="memoryContentInput" rows="4" maxlength="3000" placeholder="اكتب المعلومة التي تريد من أبو حميد تذكرها..."></textarea>
+          <div class="memory-editor-actions">
+            <button class="primary-button" id="saveMemoryButton">حفظ الذكرى</button>
+            <button class="secondary-button hidden" id="cancelMemoryEditButton">إلغاء التعديل</button>
+            <span id="memoryEditorFeedback" role="status"></span>
+          </div>
+        </section>
+
+        <section class="memory-suggestions">
+          <div class="memory-section-title"><strong>اقتراحات ذكية</strong><span>لا تُحفظ دون موافقتك</span></div>
+          <p>أبو حميد يراجع المحادثة الحالية ويقترح معلومات ثابتة ومفيدة. راجع كل اقتراح قبل حفظه.</p>
+          <button class="secondary-button" id="suggestMemoriesButton">اقتراح ذكريات من المحادثة</button>
+          <div id="memorySuggestions" class="memory-suggestion-list"></div>
+        </section>
+
+        <section class="memory-items-section">
+          <div class="memory-section-title"><strong>الذكريات المحفوظة</strong><span id="memoryCount">0</span></div>
+          <input id="memorySearchInput" type="search" placeholder="ابحث في الذكريات...">
+          <div id="memoryList" class="memory-list"></div>
+        </section>
+      </div>
     </section>
   </div>
 
