@@ -536,7 +536,8 @@ app.whenReady().then(() => {
   ipcMain.handle('memory:suggest', async (_event, messages) => {
     if (!Array.isArray(messages) || messages.length === 0) return { suggestions: [] };
     const settings = readJson(settingsPath(), defaultSettings());
-    await ensureModelServer(settings);
+    const usingBundledModel = await ensureModelServer(settings);
+    try {
     const compactMessages = messages
       .filter((item) => item && (item.role === 'user' || item.role === 'assistant'))
       .slice(-30)
@@ -591,6 +592,9 @@ app.whenReady().then(() => {
         content: String(item.content || '').trim().slice(0, 1500)
       })).filter((item) => item.title && item.content)
     };
+    } finally {
+      if (usingBundledModel && currentPerformanceMode(settings) === 'gaming') stopModelServer();
+    }
   });
 
   ipcMain.handle('voice:start', () => startVoiceAgent());
