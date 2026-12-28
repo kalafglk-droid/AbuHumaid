@@ -1094,7 +1094,9 @@ async function startSeeHear(sourceInfo) {
     return;
   }
   state.seeHear.wasWakeActive = Boolean(state.voiceActive);
-  if (state.seeHear.wasWakeActive) await window.abuHumaid.controlVoice('pause').catch(() => {});
+  const wakePausePromise = state.seeHear.wasWakeActive
+    ? window.abuHumaid.controlVoice('pause').catch(() => {})
+    : Promise.resolve();
   let displayStreamPromise;
   try {
     displayStreamPromise = navigator.mediaDevices.getDisplayMedia({
@@ -1103,6 +1105,7 @@ async function startSeeHear(sourceInfo) {
     });
     setWatchStatus('طلب إذن مشاركة الشاشة وصوت الكمبيوتر...');
     const displayStream = await displayStreamPromise;
+    await wakePausePromise;
     state.seeHear.displayStream = displayStream;
     state.seeHear.sourceName = sourceInfo.name || 'الشاشة المختارة';
 
