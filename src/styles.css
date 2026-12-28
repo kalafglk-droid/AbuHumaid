@@ -16,6 +16,8 @@
 }
 html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 body { background: var(--bg); }
+.app-shell { direction: ltr; }
+.sidebar, .main-panel { direction: rtl; }
 button, input, textarea, select { font: inherit; }
 button { color: inherit; cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .48; }
@@ -78,7 +80,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .watch-button small { color: #818b82; font-size: 9px; margin-right: 5px; }
 .settings-mobile { display: none; }
 .chat-area { flex: 1; min-height: 0; overflow-y: auto; scroll-behavior: smooth; }
-.messages { width: min(900px, 100%); min-height: 100%; margin: 0 auto; padding: 32px 28px 28px; }
+.messages { width: min(900px, 100%); min-height: 100%; margin: 0 auto; padding: 32px 28px 28px; direction: ltr; }
 .welcome { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 18px 0 50px; }
 .welcome-symbol { width: 58px; height: 58px; border-radius: 19px; font-size: 32px; margin-bottom: 22px; }
 .welcome h1 { font-size: 25px; font-weight: 650; margin: 0 0 10px; letter-spacing: -.4px; }
@@ -93,9 +95,9 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .message-avatar { width: 30px; height: 30px; flex: 0 0 30px; display: grid; place-items: center; border-radius: 10px; font-size: 13px; font-weight: 800; }
 .message-row.assistant .message-avatar { background: #a9bca4; color: #172018; }
 .message-row.user .message-avatar { background: #323741; color: #e8eaf0; }
-.message-body { max-width: min(760px, calc(100% - 44px)); min-width: 0; }
+.message-body { max-width: min(760px, calc(100% - 44px)); min-width: 0; direction: rtl; }
 .message-name { font-size: 11px; color: #969ca6; margin: 0 0 7px; }
-.message-row.user .message-name { text-align: left; }
+.message-row.user .message-name { text-align: right; }
 .message-content {
   padding: 12px 15px; border-radius: 4px 14px 14px 14px; background: #1d2026;
   color: #e4e6eb; line-height: 1.85; font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap;
