@@ -29,7 +29,8 @@ const state = {
     frameTimer: null,
     cursorTimer: null,
     sourceName: '',
-    lastCursor: null
+    lastCursor: null,
+    wasWakeActive: false
   }
 };
 
@@ -832,6 +833,13 @@ function setWatchStatus(message, error = false) {
 
 async function openWatchModal() {
   $('watchModal').classList.remove('hidden');
+  if (state.seeHear.active) {
+    $('watchSourcePicker').classList.add('hidden');
+    $('watchSession').classList.remove('hidden');
+    $('watchCaptureIndicator').classList.remove('hidden');
+    setWatchStatus('المشاهدة نشطة على ' + state.seeHear.sourceName + '.');
+    return;
+  }
   $('watchSourcePicker').classList.remove('hidden');
   $('watchSession').classList.add('hidden');
   $('watchCaptureIndicator').classList.add('hidden');
@@ -1074,12 +1082,14 @@ async function updateCursorStatus() {
   try {
     const point = await window.abuHumaid.getCursorPosition();
     state.seeHear.lastCursor = point;
-    $('cursorStatus').textContent = 'المؤشر: ' + point.x + ', ' + point.y;
+    $('cursorStatus').textContent = 'المؤشر (DIP): ' + point.x + ', ' + point.y;
   } catch {}
 }
 
 async function startSeeHear(sourceInfo) {
   if (state.seeHear.active) await stopSeeHear('تم إيقاف جلسة المشاهدة السابقة.');
+  state.seeHear.wasWakeActive = Boolean(state.voiceActive);
+  if (state.seeHear.wasWakeActive) await window.abuHumaid.controlVoice('pause').catch(() => {});
   const selection = window.abuHumaid.selectDisplaySource(sourceInfo.id);
   if (!selection || !selection.ok) {
     setWatchStatus(selection?.message || 'تعذر اختيار الشاشة المطلوبة.', true);
@@ -1120,7 +1130,11 @@ async function startSeeHear(sourceInfo) {
 
     if ($('watchMicEnabled').checked) await setWatchMicEnabled(true);
     const videoTrack = displayStream.getVideoTracks()[0];
-    if (videoTrack) videoTrack.addEventListener('ended', () => stopSeeHear('انتهت مشاركة الشاشة.'));
+    if (videoTrack) videoTrack.addEventListener('ended', async () => {
+      await stopSeeHear('انتهت مشاركة الشاشة.');
+      $('watchSession').classList.add('hidden');
+      $('watchSourcePicker').classList.remove('hidden');
+    });
   } catch (error) {
     await stopSeeHear();
     $('watchSourcePicker').classList.remove('hidden');
@@ -1165,6 +1179,10 @@ async function stopSeeHear(message = 'تم إيقاف المشاهدة والا�
   $('cursorStatus').textContent = 'موقع المؤشر: --';
   $('watchMicLevel').style.width = '0%';
   $('watchSystemAudioLevel').style.width = '0%';
+  if (watch.wasWakeActive) {
+    watch.wasWakeActive = false;
+    await window.abuHumaid.controlVoice('resume').catch(() => {});
+  }
   if (message) setWatchStatus(message);
 }
 
@@ -1220,8 +1238,8 @@ async function submitSeeHearAnalysis(question, frames = []) {
 function getCursorContext() {
   const point = state.seeHear.lastCursor;
   if (!point) return '';
-  return '\n\nموقع مؤشر الماوس حالياً: ' + point.x + ', ' + point.y +
-    ' بكسل على الشاشة (إحداثيات نسبية للشاشة الأقرب: ' +
+  return '\n\nموقع مؤشر الماوس حالياً وفق إحداثيات Windows المنطقية (DIP): ' + point.x + ', ' + point.y +
+    ' (إحداثيات نسبية للشاشة الأقرب: ' +
     point.relativeX + ', ' + point.relativeY + ').';
 }
 
