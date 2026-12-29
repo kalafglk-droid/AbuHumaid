@@ -1150,7 +1150,7 @@ function attachWatchAudioCapture(stream, sourceKey) {
 function captureWatchFrame() {
   const video = $('watchPreview');
   if (!state.seeHear.active || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return null;
-  const maxWidth = 768;
+  const maxWidth = 640;
   const scale = Math.min(1, maxWidth / video.videoWidth);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
@@ -1353,7 +1353,7 @@ async function analyzeRecentVideo() {
   if (!state.seeHear.active) return;
   if (state.busy) return toast('أبو حميد يعالج طلباً آخر حالياً.');
   captureWatchFrame();
-  const frames = state.seeHear.frames.slice(-6);
+  const frames = state.seeHear.frames.slice(-3);
   if (!frames.length) return toast('لم تتوفر لقطات من الفيديو بعد.');
   const question = ($('watchQuestionInput').value.trim() || 'حلل هذه اللقطات بالترتيب، واشرح ما يحدث في الفيديو خلال الثواني الأخيرة.') + getCursorContext();
   setWatchStatus('إرسال ' + frames.length + ' لقطات من الشاشة إلى أبو حميد...');

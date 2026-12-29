@@ -551,8 +551,8 @@ async function ensureModelServer(settings) {
   const mode = currentPerformanceMode(settings);
   const profile = {
     gaming: { threads: 1, context: 2048, batch: 256, ubatch: 64, priority: os.constants.priority.PRIORITY_LOW },
-    balanced: { threads: 3, context: 3072, batch: 384, ubatch: 96, priority: os.constants.priority.PRIORITY_BELOW_NORMAL },
-    work: { threads: 4, context: 4096, batch: 512, ubatch: 128, priority: os.constants.priority.PRIORITY_NORMAL }
+    balanced: { threads: 3, context: 2048, batch: 256, ubatch: 64, priority: os.constants.priority.PRIORITY_BELOW_NORMAL },
+    work: { threads: 4, context: 3072, batch: 384, ubatch: 96, priority: os.constants.priority.PRIORITY_NORMAL }
   }[mode];
 
   emitModelEvent({ event: 'status', status: 'starting', message: 'تشغيل نموذج أبو حميد على المعالج' });
