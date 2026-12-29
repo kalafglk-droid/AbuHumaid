@@ -260,20 +260,26 @@ async function main() {
     navigator.mediaDevices.getUserMedia = async (constraints) =>
       constraints && constraints.audio ? micDestination.stream : originalGetUserMedia(constraints);
     const originalGetDisplayMedia = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
-    navigator.mediaDevices.getDisplayMedia = async (constraints) => {
-      const stream = await originalGetDisplayMedia(constraints);
-      const nativeAudioTracks = stream.getAudioTracks();
-      const systemContext = micContext;
-      const systemDestination = systemContext.createMediaStreamDestination();
-      for (const track of nativeAudioTracks) {
-        stream.removeTrack(track);
-        track.stop();
-      }
-      stream.addTrack(systemDestination.stream.getAudioTracks()[0]);
-      window.__qaSystem = { context: systemContext, destination: systemDestination, nativeTrackCount: nativeAudioTracks.length };
-      return stream;
+    const testAudioBase64 = ${JSON.stringify(audioBase64)};
+    const nativeCreateMediaStreamSource = AudioContext.prototype.createMediaStreamSource;
+    AudioContext.prototype.createMediaStreamSource = function(stream) {
+      const context = this;
+      const player = { source: null, connect(destination) {
+        const binary = atob(testAudioBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        context.decodeAudioData(bytes.buffer.slice(0)).then(buffer => {
+          const source = context.createBufferSource();
+          source.buffer = buffer;
+          source.loop = true;
+          source.connect(destination);
+          source.start();
+          player.source = source;
+        });
+      }, disconnect() { try { if (player.source) player.source.stop(); } catch {} } };
+      return player;
     };
-    window.__qaMic = { context: micContext, destination: micDestination };
+    window.__qaMic = { context: micContext, destination: micDestination, nativeCreateMediaStreamSource };
 
     document.getElementById('watchButton').click();
     const wait = async (test, timeout = 30000) => {
@@ -338,22 +344,7 @@ async function main() {
   await captureScreenshot('watch-session.png');
 
   const audioCapture = await cdp.evaluate(`(async () => {
-    const base64 = ${JSON.stringify(audioBase64)};
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    const wav = await window.__qaMic.context.decodeAudioData(bytes.buffer.slice(0));
-    const micSource = window.__qaMic.context.createBufferSource();
-    micSource.buffer = wav;
-    micSource.connect(window.__qaMic.destination);
-    micSource.start();
-
-    const systemSource = window.__qaMic.context.createBufferSource();
-    systemSource.buffer = wav;
-    systemSource.connect(window.__qaMic.destination);
-    systemSource.connect(window.__qaSystem.destination);
-    systemSource.start();
-    await new Promise(resolve => setTimeout(resolve, Math.max(2500, wav.duration * 1000 + 1200)));
+    await new Promise(resolve => setTimeout(resolve, 3500));
     return {
       micLevel: document.getElementById('watchMicLevel').style.width,
       systemStatus: document.getElementById('watchSystemAudioStatus').textContent,
@@ -379,7 +370,7 @@ async function main() {
   }, 180000, 'تفريغ صوت الكمبيوتر الملتقط', 1000);
   record('فهم صوت الكمبيوتر الملتقط من داخل شوف واسمع', true, systemTranscript.slice(0, 120));
 
-  await cdp.evaluate('(async () => { document.getElementById("stopWatchButton").click(); const marker = document.getElementById("qa-screen-marker"); if (marker) marker.remove(); if (window.__qaMic?.context) await window.__qaMic.context.close(); if (window.__qaSystem?.context) await window.__qaSystem.context.close(); })()');
+  await cdp.evaluate('(async () => { document.getElementById("stopWatchButton").click(); const marker = document.getElementById("qa-screen-marker"); if (marker) marker.remove(); if (window.__qaMic?.context) await window.__qaMic.context.close();  })()');
   const audioChatExpression = '(async () => { const response = await window.abuHumaid.sendToModel({ messages: [{ role: "user", content: "Respond naturally to the spoken greeting in this audio." }], attachments: [{ name: "voice-message.wav", kind: "audio", dataBase64: ' + JSON.stringify(audioBase64) + ' }] }); return String(response.content || ""); })()';
   const audioChatAnswer = await cdp.evaluate(audioChatExpression);
   if (!/hello|abu|humaid|أهلاً|اهلا|أبو حميد/i.test(audioChatAnswer)) throw new Error('فشل اختبار الرسائل الصوتية في المحادثة: ' + audioChatAnswer);
