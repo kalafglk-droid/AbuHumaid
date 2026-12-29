@@ -8,7 +8,7 @@ const { spawn } = require('node:child_process');
 
 const root = process.cwd();
 const artifacts = path.join(root, 'qa-artifacts');
-const dataDirectory = path.join(artifacts, 'app-data');
+const dataDirectory = path.join(process.env.RUNNER_TEMP || root, 'abu-humaid-windows-qa-data');
 const appPath = path.resolve(process.env.ABU_HUMAID_TEST_APP_PATH || process.argv[2] || '');
 const debugPort = 9222;
 const endpoint = 'http://127.0.0.1:' + debugPort;
@@ -170,6 +170,7 @@ async function sendTurn(prompt, label) {
 
 async function main() {
   fs.mkdirSync(artifacts, { recursive: true });
+  fs.rmSync(dataDirectory, { recursive: true, force: true });
   fs.mkdirSync(dataDirectory, { recursive: true });
   if (!appPath || !fs.existsSync(appPath)) throw new Error('ملف تطبيق Windows المعبأ غير موجود: ' + appPath);
 
@@ -215,21 +216,23 @@ async function main() {
   report.passed = true;
 }
 
+function collectDiagnosticLogs() {
+  for (const name of ['model-chat.log', 'model-download.log']) {
+    try {
+      const source = path.join(dataDirectory, 'logs', name);
+      if (fs.existsSync(source)) fs.copyFileSync(source, path.join(artifacts, name));
+    } catch {}
+  }
+}
+
 main().catch(async (error) => {
   report.error = String(error?.stack || error);
   process.stderr.write('WINDOWS QA FAILED: ' + report.error + '\n');
   try { if (cdp) await captureScreenshot('failure.png'); } catch {}
-  try {
-    const logPath = path.join(dataDirectory, 'logs', 'model-chat.log');
-    if (fs.existsSync(logPath)) fs.copyFileSync(logPath, path.join(artifacts, 'model-chat.log'));
-  } catch {}
-  try {
-    const logPath = path.join(dataDirectory, 'logs', 'model-download.log');
-    if (fs.existsSync(logPath)) fs.copyFileSync(logPath, path.join(artifacts, 'model-download.log'));
-  } catch {}
   process.exitCode = 1;
 }).finally(async () => {
   report.finishedAt = new Date().toISOString();
+  collectDiagnosticLogs();
   try { fs.writeFileSync(path.join(artifacts, 'report.json'), JSON.stringify(report, null, 2) + '\n', 'utf8'); } catch {}
   try { if (cdp) cdp.close(); } catch {}
   if (appProcess && appProcess.pid) {
