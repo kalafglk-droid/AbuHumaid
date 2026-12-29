@@ -1079,6 +1079,9 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle('model:chat', async (_event, payload) => {
+    const diagnosticId = randomUUID().slice(0, 8);
+    let diagnosticStage = 'استقبال الرسالة';
+    try {
     const settings = readJson(settingsPath(), defaultSettings());
     if (!payload || !Array.isArray(payload.messages)) throw new Error('صيغة المحادثة غير صحيحة.');
 
@@ -1112,6 +1115,7 @@ app.whenReady().then(() => {
     } else if (images.length) {
       throw new Error('تحليل الصور والشاشة يحتاج عنوان خادم رؤية محلياً في إعدادات الرؤية. النموذج النصي المدمج لا يعالج الصور.');
     } else {
+      diagnosticStage = 'تشغيل النموذج أو الاتصال به';
       usingBundledModel = await ensureModelServer(settings);
       baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
       if (!isLoopbackUrl(baseUrl)) throw new Error('رفض الاتصال: عنوان النموذج ليس محلياً.');
@@ -1154,6 +1158,7 @@ app.whenReady().then(() => {
       });
     }
 
+    diagnosticStage = 'إرسال الطلب إلى النموذج';
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 180000);
     try {
@@ -1168,6 +1173,7 @@ app.whenReady().then(() => {
         }),
         signal: controller.signal
       });
+      diagnosticStage = 'استلام رد النموذج';
       const raw = await response.text();
       if (!response.ok) throw new Error('خادم النموذج أعاد ' + response.status + ': ' + raw.slice(0, 500));
       let data;
@@ -1184,7 +1190,9 @@ app.whenReady().then(() => {
         : Array.isArray(rawContent) ? rawContent.map((part) => part.text || '').join('\n') : '';
       if (!rawText) throw new Error('النموذج لم يرجع نصاً قابلاً للعرض.');
 
+      diagnosticStage = 'قراءة صيغة رد النموذج';
       const envelope = parseAssistantEnvelope(rawText);
+      diagnosticStage = 'تنفيذ الإجراءات المطلوبة';
       const actionResults = [];
       for (const action of envelope.actions) {
         actionResults.push(await executeAllowedAction(action));
@@ -1199,6 +1207,29 @@ app.whenReady().then(() => {
     } finally {
       clearTimeout(timeout);
       if (usingBundledModel && currentPerformanceMode(settings) === 'gaming') stopModelServer();
+    }
+    } catch (error) {
+      const detail = String(error?.message || error || 'سبب الخطأ غير متاح').trim() || 'محرك النموذج أعاد خطأ بلا تفاصيل.';
+      const logPath = path.join(dataDirectory, 'logs', 'model-chat.log');
+      try {
+        fs.appendFileSync(
+          logPath,
+          '[' + new Date().toISOString() + '] id=' + diagnosticId +
+          '; stage=' + diagnosticStage +
+          '; error=' + detail +
+          '; stack=' + String(error?.stack || 'غير متاح').replace(/\\r?\\n/g, ' | ') + '\\n',
+          'utf8'
+        );
+      } catch {}
+      emitModelEvent({
+        event: 'error',
+        message: 'فشل طلب المحادثة في مرحلة: ' + diagnosticStage + ' (رقم ' + diagnosticId + ')'
+      });
+      throw new Error(
+        'فشل الطلب في مرحلة: ' + diagnosticStage +
+        '. ' + detail +
+        '. رقم التشخيص: ' + diagnosticId
+      );
     }
   });
 

@@ -448,12 +448,13 @@ async function sendMessage(options = {}) {
   } catch (error) {
     thread.messages.push({
       id: makeId(), role: 'assistant',
-      content: 'لم أستطع الوصول إلى النموذج المحلي.\n' + error.message,
+      content: 'تعذر إكمال طلب أبو حميد.\n' + String(error?.message || error || 'لم تصل تفاصيل الخطأ من محرك النموذج.').trim(),
       createdAt: new Date().toISOString()
     });
     await persistHistory();
+    $('modelStatus').textContent = 'حدث خطأ أثناء المحادثة';
     renderAll();
-    if (voiceInput) speak('واجهت مشكلة: ' + error.message, { force: true, onEnd: () => window.abuHumaid.controlVoice('resume').catch(() => {}) });
+    if (voiceInput) speak('واجهت مشكلة: ' + String(error?.message || error || 'خطأ غير معروف'), { force: true, onEnd: () => window.abuHumaid.controlVoice('resume').catch(() => {}) });
   } finally {
     setBusy(false);
     $('promptInput').focus();
