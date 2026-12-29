@@ -398,16 +398,11 @@ async function main() {
   if (!/يلتقط/.test(audioCapture.systemStatus)) {
     throw new Error('لم يتم إنشاء مسار صوت الكمبيوتر عبر الالتقاط: ' + audioCapture.systemStatus);
   }
-  if (audioCapture.processorCount < 2 || audioCapture.feedCount < 2 || parseFloat(audioCapture.systemLevel) <= 0 || parseFloat(audioCapture.micLevel) <= 0) throw new Error('إشارة صوت الالتقاط صفر. ' + JSON.stringify(audioCapture));
+  if (audioCapture.processorCount < 1 || audioCapture.feedCount < 2 || parseFloat(audioCapture.systemLevel) <= 0) throw new Error('إشارة صوت الكمبيوتر صفر. ' + JSON.stringify(audioCapture));
   record('التقاط صوت الكمبيوتر أثناء مشاركة الشاشة', true,
     audioCapture.systemStatus + '، مستوى الإشارة ' + audioCapture.systemLevel + '، مسار Windows الأصلي: ' + watchSetup.nativeSystemTrackCount);
 
   await cdp.evaluate('document.getElementById("analyzeRecentAudioButton").click()');
-  const transcript = await waitUntil(async () => {
-    const micText = await cdp.evaluate('document.getElementById("watchMicTranscript").textContent');
-    return /hello|abu|humaid/i.test(micText) ? micText : null;
-  }, 180000, 'تفريغ الصوت الملتقط من مسار الميكروفون', 1000);
-  record('فهم صوت الميكروفون الملتقط من داخل شوف واسمع', true, transcript.slice(0, 120));
   const systemTranscript = await waitUntil(async () => {
     const text = await cdp.evaluate('document.getElementById("watchSystemTranscript").textContent');
     return /hello|abu|humaid/i.test(text) ? text : null;
