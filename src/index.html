@@ -77,6 +77,7 @@
               <button class="composer-tool" id="plusMenuButton" title="المزيد" aria-label="المزيد" aria-expanded="false">＋</button>
               <div class="composer-menu hidden" id="composerMenu">
                 <button type="button" id="menuAttachButton">إرفاق ملف</button>
+                <button type="button" id="menuExportButton">تصدير المحادثة</button>
                 <button type="button" id="watchButton">شوف واسمع</button>
               </div>
             </div>
@@ -145,7 +146,7 @@
             <option value="ar">العربية</option>
             <option value="en-US">English (US)</option>
           </select>
-          <p class="settings-help">عند تفعيل النداء، يستمع محرك عربي محلي للمايك وينتظر «أبو حميد». نموذج التعرف حجمه نحو 318MB ويُنزل عند أول تفعيل فقط. بعد التنزيل يبقى التعرف محلياً. يمكنك إيقاف المايك من الزر أعلى التطبيق.</p>
+          <p class="settings-help">عند تفعيل النداء، يستمع محرك عربي محلي للمايك وينتظر «أبو حميد». نموذج التعرف حجمه نحو 318MB ويُنزل عند أول تفعيل فقط. بعد التنزيل يبقى التعرف على جهازك. يمكنك إيقاف النداء من هذا الخيار في أي وقت.</p>
         </section>
         <section class="settings-section">
           <h3>الذاكرة</h3>
@@ -188,7 +189,7 @@
         </section>
         <section class="settings-section">
           <h3>حول</h3>
-          <p class="settings-help">أبو حميد مساعد مكتبي عربي يدعم المحادثة النصية والصوتية، إدارة الذكريات، المرفقات، مراقبة الشاشة والصوت، وتخصيص المظهر. يعتمد على نموذج Qwen3 0.6B المرفق، ويمكن ربط نموذج رؤية متوافق. إصدار التطبيق: <span id="aboutVersion">0.7.1</span>.</p>
+          <button class="secondary-button" id="openAboutButton">معلومات التطبيق</button>
         </section>
         <section class="settings-section update-settings">
           <h3>التحديث من داخل التطبيق</h3>
@@ -203,6 +204,43 @@
       <footer class="settings-footer">
         <span id="settingsFeedback" role="status"></span>
         <button class="primary-button" id="saveSettingsButton">حفظ الإعدادات</button>
+      </footer>
+    </section>
+  </div>
+
+  <div class="modal-backdrop hidden" id="aboutModal" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+    <section class="settings-dialog about-dialog">
+      <header class="settings-header">
+        <div><h2 id="aboutTitle">حول أبو حميد</h2><p>معلومات التطبيق والإصدار والتقنيات</p></div>
+        <button class="icon-button" id="closeAboutButton" aria-label="إغلاق">×</button>
+      </header>
+      <div class="settings-body">
+        <section class="settings-section">
+          <h3>عن التطبيق</h3>
+          <p>أبو حميد مساعد مكتبي عربي. تتحدث معه مباشرة، وهو المساعد نفسه وليس شخصية وسيطة. يدعم المحادثة النصية، النداء الصوتي، إدارة الذاكرة، المرفقات، ومراقبة الشاشة والصوت عند الطلب.</p>
+          <p class="settings-help">إصدار التطبيق: <strong id="aboutVersion">0.8.0</strong></p>
+        </section>
+        <section class="settings-section">
+          <h3>المزايا</h3>
+          <p>نموذج Qwen3 0.6B للمحادثة النصية، النداء الصوتي العربي، حفظ المحادثات والذكريات، أوضاع أداء مختلفة، تخصيص الواجهة، تصدير المحادثات، والتحقق من التحديثات داخل التطبيق.</p>
+        </section>
+        <section class="settings-section">
+          <h3>التقنيات</h3>
+          <p>Electron وNode.js لتطبيق سطح المكتب، llama.cpp لتشغيل النموذج النصي، Qwen3 0.6B للنصوص، وVosk للتعرف على الكلام. إخراج الصوت يعتمد على أصوات Windows أو Chromium المتاحة.</p>
+        </section>
+        <section class="settings-section">
+          <h3>الحدود الحالية</h3>
+          <p>تحليل الصور والشاشة يحتاج خادم رؤية متوافقاً يعمل على الجهاز، ولا يُنزّل التطبيق نموذج رؤية تلقائياً. تحليل الصوت يحوّل الكلام إلى نص ولا يفسّر الموسيقى أو المؤثرات بشكل مستقل.</p>
+        </section>
+        <section class="settings-section">
+          <h3>المطور والحقوق</h3>
+          <p>المطور: kalafglk-droid</p>
+          <p class="settings-help">© 2026. حقوق المشروع محفوظة لصاحبه. لا يعلن المستودع عن رخصة مفتوحة المصدر حالياً.</p>
+        </section>
+      </div>
+      <footer class="settings-footer">
+        <span></span>
+        <button class="primary-button" id="closeAboutFooterButton">إغلاق</button>
       </footer>
     </section>
   </div>
