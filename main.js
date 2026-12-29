@@ -335,7 +335,8 @@ async function executeAllowedAction(action) {
 
 const MODEL_FILE_NAME = 'Qwen3-0.6B-Q4_K_M.gguf';
 const MODEL_DOWNLOAD_URL = 'https://huggingface.co/lmstudio-community/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf';
-const MODEL_SHA256 = 'cd47557a67d8e7f2891d98b5e1dbf2988544569fdf4f1bdb30e92b71aa61b548';
+// SHA-256 verified against the Hugging Face Xet file metadata.
+const MODEL_SHA256 = 'cd47557a67d7e8f2891d98b5e1dbf2988544569fdf4f1bdb30e92b71aa61b548';
 
 let performanceMetricsBusy = false;
 

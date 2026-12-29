@@ -1,11 +1,11 @@
 {
   "name": "abu-humaid",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Local-first Arabic desktop assistant",
   "private": true,
   "main": "main.js",
   "scripts": {
-    "check": "node --check main.js && node --check preload.js && node --check src/renderer.js",
+    "check": "node --check main.js && node --check preload.js && node --check src/renderer.js && node tests/verify-model-checksum.js",
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --publish never",
     "pack:win": "electron-builder --dir --win"
