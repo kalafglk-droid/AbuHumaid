@@ -99,7 +99,7 @@
     <div class="performance-expanded" id="performanceExpanded">
       <div class="performance-heading">أداء أبو حميد</div>
       <div class="performance-grid"><span>CPU</span><strong id="performanceCpu">--%</strong><span>RAM</span><strong id="performanceRam">-- MB</strong></div>
-      <div class="performance-model"><span id="performanceModelState">النموذج غير مثبت</span><small id="performanceModelName">Qwen3 0.6B</small></div>
+      <div class="performance-model"><span id="performanceModelState">النموذج غير مثبت</span><small id="performanceModelName">Gemma 4 E2B</small></div>
     </div>
     <button class="performance-mini hidden" id="performanceExpand" title="إظهار الأداء">⌃</button>
   </aside>
@@ -117,13 +117,8 @@
           <input id="modelUrlInput" type="url" spellcheck="false" placeholder="http://127.0.0.1:1234/v1">
           <label for="modelNameInput">اسم النموذج لدى الخادم</label>
           <input id="modelNameInput" type="text" spellcheck="false" placeholder="AbuHumaid">
-          <p class="settings-help">اترك القيم الافتراضية لاستخدام النموذج المدمج. يُنزّل ملف Qwen3 (نحو 484MB) عند أول رسالة فقط، وبعدها يعمل دون إنترنت. يمكنك إدخال خادم محلي آخر إذا كان يعمل على هذا الجهاز.</p>
-          <p class="settings-help">النموذج المدمج نصي. إذا أردت تحليل الصور والشاشة، شغّل خادم نموذج رؤية متوافقاً مع OpenAI API، ثم أدخل عنوانه أدناه.</p>
-          <label for="visionUrlInput">عنوان خادم نموذج الرؤية (اختياري)</label>
-          <input id="visionUrlInput" type="url" spellcheck="false" placeholder="http://127.0.0.1:1235/v1">
-          <label for="visionNameInput">اسم نموذج الرؤية لدى الخادم</label>
-          <input id="visionNameInput" type="text" spellcheck="false" placeholder="local-vision-model">
-          <p class="settings-help">لا يقوم أبو حميد بتنزيل نموذج الرؤية تلقائياً.</p>
+          <p class="settings-help">اترك القيم الافتراضية لاستخدام النموذج المدمج. يُنزّل نموذج Gemma 4 E2B ومكوّن الصور والصوت (نحو 3.4GB إجمالاً) عند أول استخدام، وبعدها يعمل دون إنترنت. يمكنك إدخال خادم محلي آخر إذا كان يعمل على هذا الجهاز.</p>
+          <p class="settings-help">النموذج نفسه يفهم النصوص والصور والتسجيلات الصوتية. ينزّل أبو حميد مكوّن الصور والصوت المرافق تلقائياً، ولا تحتاج إلى إعداد خادم رؤية منفصل.</p>
         </section>
         <section class="settings-section">
           <h3>إدارة موارد الجهاز</h3>
@@ -222,7 +217,7 @@
         </section>
         <section class="settings-section">
           <h3>المزايا</h3>
-          <p>نموذج Qwen3 0.6B للمحادثة النصية، النداء الصوتي العربي، حفظ المحادثات والذكريات، أوضاع أداء مختلفة، تخصيص الواجهة، تصدير المحادثات، والتحقق من التحديثات داخل التطبيق.</p>
+          <p>نموذج Gemma 4 E2B للمحادثة وفهم الصور والصوت، النداء الصوتي العربي، حفظ المحادثات والذكريات، أوضاع أداء مختلفة، تخصيص الواجهة، تصدير المحادثات، والتحقق من التحديثات داخل التطبيق.</p>
         </section>
         <section class="settings-section">
           <h3>التقنيات</h3>

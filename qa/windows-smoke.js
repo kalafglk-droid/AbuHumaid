@@ -13,7 +13,8 @@ const profileDirectory = path.join(process.env.RUNNER_TEMP || root, 'abu-humaid-
 const appPath = path.resolve(process.env.ABU_HUMAID_TEST_APP_PATH || process.argv[2] || '');
 const debugPort = 9222;
 const endpoint = 'http://127.0.0.1:' + debugPort;
-const expectedModelHash = 'd2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5';
+const expectedModelHash = '8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52';
+const expectedMmprojHash = '9406f99c16d68cda4f1f0552192dcc99021ea1fc6d2fd50b1dc3ccf30d04b292';
 const report = {
   startedAt: new Date().toISOString(),
   appPath,
@@ -92,10 +93,11 @@ class DevToolsClient {
   send(method, params = {}) {
     const id = ++this.nextId;
     return new Promise((resolve, reject) => {
+      const timeoutMs = method === 'Runtime.evaluate' ? 360000 : 20000;
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error('انتهت مهلة أمر المتصفح: ' + method));
-      }, 20000);
+      }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
       this.socket.send(JSON.stringify({ id, method, params }));
     });
@@ -211,10 +213,14 @@ async function main() {
   await captureScreenshot('home.png');
 
   await sendTurn('كم يساوي 2 + 2؟ أجب بالرقم فقط.', 'اختبار الحساب', (answer) => /(^|\D)4(\D|$)|أربعة/.test(answer));
-  const modelPath = path.join(dataDirectory, 'models', 'Qwen3-1.7B-Q4_K_M.gguf');
+  const modelPath = path.join(dataDirectory, 'models', 'gemma-4-E2B-it-Q4_0.gguf');
   const markerPath = modelPath + '.sha256';
-  record('تنزيل النموذج تلقائياً', fs.existsSync(modelPath), fs.existsSync(modelPath) ? fs.statSync(modelPath).size + ' bytes' : 'ملف النموذج غير موجود');
-  record('سلامة النموذج', fs.existsSync(markerPath) && fs.readFileSync(markerPath, 'utf8').trim() === expectedModelHash, 'SHA-256 marker');
+  const mmprojPath = path.join(dataDirectory, 'models', 'mmproj-gemma-4-E2B-it-Q8_0.gguf');
+  const mmprojMarkerPath = mmprojPath + '.sha256';
+  record('تنزيل Gemma 4 E2B', fs.existsSync(modelPath), fs.existsSync(modelPath) ? fs.statSync(modelPath).size + ' bytes' : 'ملف النموذج غير موجود');
+  record('سلامة Gemma 4 E2B', fs.existsSync(markerPath) && fs.readFileSync(markerPath, 'utf8').trim() === expectedModelHash, 'SHA-256 marker');
+  record('تنزيل مكوّن الصور والصوت', fs.existsSync(mmprojPath), fs.existsSync(mmprojPath) ? fs.statSync(mmprojPath).size + ' bytes' : 'ملف mmproj غير موجود');
+  record('سلامة مكوّن الصور والصوت', fs.existsSync(mmprojMarkerPath) && fs.readFileSync(mmprojMarkerPath, 'utf8').trim() === expectedMmprojHash, 'SHA-256 marker');
 
   await sendTurn('ما عاصمة الأردن؟ أجب باسم المدينة فقط.', 'اختبار السؤال الثاني دون إعادة تشغيل التطبيق', (answer, previous) => /عمان|عمّان|amman/i.test(answer) && answer !== previous[0]);
   await sendTurn('كيف حالك؟', 'اختبار التحية والرد الطبيعي', (answer, previous) =>
@@ -222,8 +228,21 @@ async function main() {
     answer.length >= 3 &&
     !previous.includes(answer)
   );
+
+  const imageAnswer = await cdp.evaluate('(async () => { const canvas = document.createElement("canvas"); canvas.width = 128; canvas.height = 128; const context = canvas.getContext("2d"); context.fillStyle = "#e53935"; context.fillRect(0, 0, 128, 128); const dataUrl = canvas.toDataURL("image/png"); const response = await window.abuHumaid.sendToModel({ messages: [{ role: "user", content: "ما لون الخلفية في الصورة؟ أجب باسم اللون فقط." }], attachments: [{ name: "qa-red.png", kind: "image", dataUrl }] }); return String(response.content || ""); })()');
+  if (!/أحمر|احمر|red/i.test(imageAnswer)) throw new Error('فشل اختبار فهم الصورة: ' + imageAnswer);
+  record('فهم صورة عبر النموذج نفسه', true, imageAnswer.slice(0, 120));
+
+  const audioPath = process.env.ABU_HUMAID_TEST_AUDIO_PATH;
+  if (!audioPath || !fs.existsSync(audioPath)) throw new Error('ملف الصوت التجريبي غير موجود.');
+  const audioBase64 = fs.readFileSync(audioPath).toString('base64');
+  const audioExpression = '(async () => { const binary = atob(' + JSON.stringify(audioBase64) + '); const bytes = new Uint8Array(binary.length); for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i); const result = await window.abuHumaid.transcribeAudio(bytes); return String(result.text || ""); })()';
+  const audioAnswer = await cdp.evaluate(audioExpression);
+  if (!/hello|abu|humaid/i.test(audioAnswer)) throw new Error('فشل اختبار فهم الصوت: ' + audioAnswer);
+  record('فهم صوت عبر النموذج نفسه', true, audioAnswer.slice(0, 120));
   report.modelBytes = fs.existsSync(modelPath) ? fs.statSync(modelPath).size : 0;
   report.modelSha256Marker = fs.existsSync(markerPath) ? fs.readFileSync(markerPath, 'utf8').trim() : null;
+  report.mmprojBytes = fs.existsSync(mmprojPath) ? fs.statSync(mmprojPath).size : 0;
   record('استمرار المحادثة دون تكرار الردود', report.turns.length === 3 && new Set(report.turns.map((turn) => turn.answer)).size === 3, 'وصلت ثلاثة ردود مختلفة لثلاثة طلبات متنوعة في الجلسة نفسها');
   report.passed = true;
 }

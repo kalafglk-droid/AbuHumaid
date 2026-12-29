@@ -2,13 +2,13 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const path = require('node:path');
-
-const mainSource = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-const match = mainSource.match(/const MODEL_SHA256 = '([a-f0-9]{64})';/);
-const officialSha256 = 'd2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5';
-
-assert.ok(match, 'MODEL_SHA256 constant must exist in main.js');
-assert.equal(match[1], officialSha256, 'Qwen3-1.7B Q4_K_M checksum must match the Hugging Face file metadata.');
-
-console.log('Qwen3 model SHA-256 matches the verified upstream checksum.');
+const source = fs.readFileSync('main.js', 'utf8');
+const model = source.match(/const MODEL_SHA256 = '([a-f0-9]{64})';/);
+const mmproj = source.match(/const MMPROJ_SHA256 = '([a-f0-9]{64})';/);
+assert.ok(model, 'MODEL_SHA256 constant must exist.');
+assert.ok(mmproj, 'MMPROJ_SHA256 constant must exist.');
+assert.equal(model[1], '8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52');
+assert.equal(mmproj[1], '9406f99c16d68cda4f1f0552192dcc99021ea1fc6d2fd50b1dc3ccf30d04b292');
+assert.match(source, /'--mmproj', mmprojPath/);
+assert.match(source, /'--no-mmproj-offload'/);
+console.log('Gemma 4 E2B model and multimodal projector checksums match upstream metadata.');

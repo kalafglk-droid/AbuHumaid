@@ -646,8 +646,6 @@ function closeSettings() {
 function openSettings() {
   $('modelUrlInput').value = state.settings.model.baseUrl;
   $('modelNameInput').value = state.settings.model.name;
-  $('visionUrlInput').value = state.settings.vision?.baseUrl || '';
-  $('visionNameInput').value = state.settings.vision?.name || '';
   $('performanceModeInput').value = state.settings.performance?.mode || 'balanced';
   $('wakeWordInput').checked = Boolean(state.settings.speech.wakeWordEnabled);
   $('speakRepliesInput').checked = Boolean(state.settings.speech.speakReplies);
@@ -664,10 +662,6 @@ async function saveSettings() {
       model: {
         baseUrl: $('modelUrlInput').value.trim(),
         name: $('modelNameInput').value.trim() || 'AbuHumaid'
-      },
-      vision: {
-        baseUrl: $('visionUrlInput').value.trim(),
-        name: $('visionNameInput').value.trim()
       },
       performance: { mode: $('performanceModeInput').value },
       appearance: state.appearanceDraft || appearanceDefaults(),
@@ -1338,7 +1332,7 @@ async function analyzeCurrentScreen() {
   const frame = captureWatchFrame();
   if (!frame) return toast('لم تصل صورة من الشاشة بعد.');
   const question = ($('watchQuestionInput').value.trim() || 'اشرح ما الذي يظهر على الشاشة الآن، وما الذي يحدث؟') + getCursorContext();
-  setWatchStatus('إرسال لقطة الشاشة إلى نموذج الرؤية المحلي...');
+  setWatchStatus('إرسال لقطة الشاشة إلى أبو حميد...');
   await submitSeeHearAnalysis(question, [frame]);
   setWatchStatus('انتهى تحليل لقطة الشاشة.');
 }
@@ -1350,7 +1344,7 @@ async function analyzeRecentVideo() {
   const frames = state.seeHear.frames.slice(-6);
   if (!frames.length) return toast('لم تتوفر لقطات من الفيديو بعد.');
   const question = ($('watchQuestionInput').value.trim() || 'حلل هذه اللقطات بالترتيب، واشرح ما يحدث في الفيديو خلال الثواني الأخيرة.') + getCursorContext();
-  setWatchStatus('إرسال ' + frames.length + ' لقطات من الفيديو إلى نموذج الرؤية المحلي...');
+  setWatchStatus('إرسال ' + frames.length + ' لقطات من الشاشة إلى أبو حميد...');
   await submitSeeHearAnalysis(question, frames);
   setWatchStatus('انتهى تحليل مقطع الفيديو.');
 }
@@ -1367,7 +1361,7 @@ async function transcribeRecentAudio() {
   }
 
   $('analyzeRecentAudioButton').disabled = true;
-  setWatchStatus('أبو حميد يحوّل آخر 15 ثانية من الصوت إلى نص محلياً...');
+  setWatchStatus('أبو حميد يستمع إلى آخر 15 ثانية من الصوت...');
   try {
     const transcripts = [];
     if (micSamples.length) {
@@ -1390,7 +1384,7 @@ async function transcribeRecentAudio() {
       $('watchQuestionInput').value.trim() || 'حلل ما سمعته واشرح أهم ما قيل.',
       ...transcripts
     ].join('\n\n');
-    setWatchStatus('تم تحويل الصوت محلياً. أبو حميد يحلل النص الآن...');
+    setWatchStatus('أبو حميد يحلل التسجيل الصوتي...');
     await submitSeeHearAnalysis(question, []);
     setWatchStatus('انتهى تحليل الصوت.');
   } catch (error) {

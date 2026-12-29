@@ -347,10 +347,12 @@ async function executeAllowedAction(action) {
 }
 
 
-const MODEL_FILE_NAME = 'Qwen3-1.7B-Q4_K_M.gguf';
-const MODEL_DOWNLOAD_URL = 'https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf';
-// SHA-256 verified against the Hugging Face Xet file metadata.
-const MODEL_SHA256 = 'd2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5';
+const MODEL_FILE_NAME = 'gemma-4-E2B-it-Q4_0.gguf';
+const MODEL_DOWNLOAD_URL = 'https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_0.gguf';
+const MODEL_SHA256 = '8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52';
+const MMPROJ_FILE_NAME = 'mmproj-gemma-4-E2B-it-Q8_0.gguf';
+const MMPROJ_DOWNLOAD_URL = 'https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/main/mmproj-gemma-4-E2B-it-Q8_0.gguf';
+const MMPROJ_SHA256 = '9406f99c16d68cda4f1f0552192dcc99021ea1fc6d2fd50b1dc3ccf30d04b292';
 
 let performanceMetricsBusy = false;
 
@@ -377,7 +379,7 @@ async function emitPerformanceMetrics() {
       modelRunning: bundledProcessRunning || connectedModelRunning,
       modelName: settings.model?.name && settings.model.name !== 'AbuHumaid'
         ? String(settings.model.name).slice(0, 80)
-        : 'Qwen3 1.7B'
+        : 'Gemma 4 E2B'
     });
   } catch { /* Performance telemetry must never interrupt the application. */ }
   finally { performanceMetricsBusy = false; }
@@ -393,71 +395,51 @@ async function getFileSha256(filePath) {
   return hash.digest('hex');
 }
 
-let modelDownloadPromise = null;
+const assetDownloadPromises = new Map();
 
-async function ensureLocalModelFile() {
-  if (modelDownloadPromise) return modelDownloadPromise;
-  modelDownloadPromise = downloadAndVerifyLocalModel();
-  try {
-    return await modelDownloadPromise;
-  } finally {
-    modelDownloadPromise = null;
-  }
+async function ensureVerifiedAsset(fileName, url, sha256, minimumBytes, label) {
+  if (assetDownloadPromises.has(fileName)) return assetDownloadPromises.get(fileName);
+  const pending = downloadAndVerifyAsset(fileName, url, sha256, minimumBytes, label);
+  assetDownloadPromises.set(fileName, pending);
+  try { return await pending; }
+  finally { assetDownloadPromises.delete(fileName); }
 }
 
-function removeLegacyModelFiles(modelDirectory) {
-  for (const name of ['Qwen3-0.6B-Q4_K_M.gguf', 'Qwen3-0.6B-Q4_K_M.gguf.sha256']) {
-    try { fs.rmSync(path.join(modelDirectory, name), { force: true }); } catch {}
-  }
-}
-
-async function downloadAndVerifyLocalModel() {
+async function downloadAndVerifyAsset(fileName, url, sha256, minimumBytes, label) {
   const modelDirectory = path.join(dataDirectory, 'models');
   ensureDirectory(modelDirectory);
-  const modelPath = path.join(modelDirectory, MODEL_FILE_NAME);
-  const markerPath = modelPath + '.sha256';
-
-  if (fs.existsSync(modelPath)) {
+  const assetPath = path.join(modelDirectory, fileName);
+  const markerPath = assetPath + '.sha256';
+  if (fs.existsSync(assetPath)) {
     const marker = fs.existsSync(markerPath) ? fs.readFileSync(markerPath, 'utf8').trim() : '';
-    const digest = marker === MODEL_SHA256 ? marker : await getFileSha256(modelPath);
-    if (digest === MODEL_SHA256) {
-      if (marker !== MODEL_SHA256) fs.writeFileSync(markerPath, MODEL_SHA256, 'utf8');
-      removeLegacyModelFiles(modelDirectory);
-      return modelPath;
+    const digest = marker === sha256 ? marker : await getFileSha256(assetPath);
+    if (digest === sha256 && fs.statSync(assetPath).size >= minimumBytes) {
+      if (marker !== sha256) fs.writeFileSync(markerPath, sha256, 'utf8');
+      return assetPath;
     }
-    fs.unlinkSync(modelPath);
-    if (fs.existsSync(markerPath)) fs.unlinkSync(markerPath);
+    fs.rmSync(assetPath, { force: true });
+    fs.rmSync(markerPath, { force: true });
   }
-
-  emitModelEvent({ event: 'status', status: 'downloading', message: 'تنزيل نموذج أبو حميد المحلي لأول مرة (نحو 1.28GB)' });
-  const attempts = 2;
   let lastError;
-  for (let attempt = 1; attempt <= attempts; attempt++) {
-    const temporaryPath = modelPath + '.' + randomUUID() + '.download';
-    let response;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const temporaryPath = assetPath + '.' + randomUUID() + '.download';
     let downloaded = 0;
     try {
-      const url = new URL(MODEL_DOWNLOAD_URL);
-      if (attempt > 1) url.searchParams.set('download', 'true');
-      response = await fetch(url, {
+      emitModelEvent({ event: 'status', status: 'downloading', message: 'تنزيل ' + label + '...' });
+      const target = new URL(url);
+      if (attempt > 1) target.searchParams.set('download', 'true');
+      const response = await fetch(target, {
         redirect: 'follow',
         headers: { 'Cache-Control': 'no-cache' },
-        signal: AbortSignal.timeout(30 * 60 * 1000)
+        signal: AbortSignal.timeout(45 * 60 * 1000)
       });
       const contentLengthHeader = response.headers.get('content-length');
       const expectedLength = contentLengthHeader ? Number(contentLengthHeader) : 0;
       const contentType = response.headers.get('content-type') || '';
-      const finalUrl = response.url || String(url);
-      if (response.status !== 200 || !response.body) {
-        throw new Error('مصدر النموذج أعاد HTTP ' + response.status + ' (' + finalUrl.slice(0, 240) + ').');
-      }
-      if (contentLengthHeader && (!Number.isFinite(expectedLength) || expectedLength <= 0)) {
-        throw new Error('رأس Content-Length غير صالح من مصدر النموذج.');
-      }
-      if (/text\/html|application\/json/i.test(contentType)) {
-        throw new Error('مصدر النموذج أعاد نوع محتوى غير متوقع: ' + contentType.slice(0, 100));
-      }
-
+      const finalUrl = response.url || String(target);
+      if (response.status !== 200 || !response.body) throw new Error('مصدر الملف أعاد HTTP ' + response.status + ' (' + finalUrl.slice(0, 240) + ').');
+      if (contentLengthHeader && (!Number.isFinite(expectedLength) || expectedLength <= 0)) throw new Error('رأس Content-Length غير صالح من مصدر الملف.');
+      if (/text\/html|application\/json/i.test(contentType)) throw new Error('مصدر الملف أعاد نوع محتوى غير متوقع: ' + contentType.slice(0, 100));
       let lastReported = 0;
       const hash = createHash('sha256');
       const meter = new Transform({
@@ -468,10 +450,9 @@ async function downloadAndVerifyLocalModel() {
           if (now - lastReported > 250) {
             lastReported = now;
             emitModelEvent({
-              event: 'download',
-              downloaded,
-              total: expectedLength,
-              percent: expectedLength ? Math.min(100, Math.floor(downloaded * 100 / expectedLength)) : null
+              event: 'download', downloaded, total: expectedLength,
+              percent: expectedLength ? Math.min(100, Math.floor(downloaded * 100 / expectedLength)) : null,
+              label
             });
           }
           callback(null, chunk);
@@ -480,44 +461,42 @@ async function downloadAndVerifyLocalModel() {
       await pipeline(Readable.fromWeb(response.body), meter, fs.createWriteStream(temporaryPath, { flags: 'wx' }));
       const actualHash = hash.digest('hex');
       const receivedLength = fs.statSync(temporaryPath).size;
-      if (expectedLength && receivedLength !== expectedLength) {
-        throw new Error('اكتمل الاتصال بحجم غير مطابق: وصل ' + receivedLength + ' بايت من أصل ' + expectedLength + '.');
-      }
-      if (receivedLength < 400 * 1024 * 1024) {
-        throw new Error('حجم ملف النموذج أصغر من المتوقع: ' + receivedLength + ' بايت.');
-      }
-      if (actualHash !== MODEL_SHA256) {
-        throw new Error(
-          'فشل التحقق من سلامة النموذج (SHA-256 غير مطابق). الحجم: ' + receivedLength +
-          ' بايت، البصمة المستلمة: ' + actualHash +
-          '، نوع المحتوى: ' + (contentType || 'غير محدد') +
-          '، المصدر النهائي: ' + finalUrl.slice(0, 240)
-        );
-      }
-      fs.renameSync(temporaryPath, modelPath);
-      fs.writeFileSync(markerPath, MODEL_SHA256, 'utf8');
-      removeLegacyModelFiles(modelDirectory);
-      emitModelEvent({ event: 'download', downloaded: receivedLength, total: receivedLength, percent: 100 });
-      return modelPath;
+      if (expectedLength && receivedLength !== expectedLength) throw new Error('حجم الملف غير مطابق: وصل ' + receivedLength + ' بايت من أصل ' + expectedLength + '.');
+      if (receivedLength < minimumBytes) throw new Error('حجم ' + label + ' أصغر من المتوقع: ' + receivedLength + ' بايت.');
+      if (actualHash !== sha256) throw new Error('فشل التحقق من سلامة ' + label + ' (SHA-256 غير مطابق). الحجم: ' + receivedLength + ' بايت، البصمة المستلمة: ' + actualHash + '، نوع المحتوى: ' + (contentType || 'غير محدد') + '، المصدر النهائي: ' + finalUrl.slice(0, 240));
+      fs.renameSync(temporaryPath, assetPath);
+      fs.writeFileSync(markerPath, sha256, 'utf8');
+      emitModelEvent({ event: 'download', downloaded: receivedLength, total: receivedLength, percent: 100, label });
+      return assetPath;
     } catch (error) {
       lastError = error;
-      try { if (fs.existsSync(temporaryPath)) fs.unlinkSync(temporaryPath); } catch {}
-      const diagnostic = String(error?.message || error).slice(0, 1200);
+      try { fs.rmSync(temporaryPath, { force: true }); } catch {}
       try {
         fs.appendFileSync(
           path.join(dataDirectory, 'logs', 'model-download.log'),
-          '[' + new Date().toISOString() + '] attempt ' + attempt + '/' + attempts +
-          '; bytes=' + downloaded + '; error=' + diagnostic + '\n',
+          '[' + new Date().toISOString() + '] ' + label + ' attempt ' + attempt + '/2; bytes=' + downloaded + '; error=' + String(error?.message || error).slice(0, 1200) + '\n',
           'utf8'
         );
       } catch {}
-      if (attempt < attempts) {
-        emitModelEvent({ event: 'status', status: 'retrying', message: 'تعذر التحقق من التنزيل. أعيد المحاولة مرة واحدة.' });
-        await waitFor(1200);
+      if (attempt < 2) {
+        emitModelEvent({ event: 'status', status: 'retrying', message: 'تعذر التحقق من ' + label + '. أعيد المحاولة مرة واحدة.' });
+        await waitFor(1500);
       }
     }
   }
-  throw lastError || new Error('تعذر تنزيل نموذج أبو حميد والتحقق منه.');
+  throw lastError || new Error('تعذر تنزيل ' + label + ' والتحقق منه.');
+}
+
+async function ensureLocalModelAssets() {
+  const modelPath = await ensureVerifiedAsset(MODEL_FILE_NAME, MODEL_DOWNLOAD_URL, MODEL_SHA256, 2500000000, 'نموذج Gemma 4 E2B');
+  const mmprojPath = await ensureVerifiedAsset(MMPROJ_FILE_NAME, MMPROJ_DOWNLOAD_URL, MMPROJ_SHA256, 400 * 1024 * 1024, 'مكوّن الصور والصوت');
+  for (const name of [
+    'Qwen3-0.6B-Q4_K_M.gguf', 'Qwen3-0.6B-Q4_K_M.gguf.sha256',
+    'Qwen3-1.7B-Q4_K_M.gguf', 'Qwen3-1.7B-Q4_K_M.gguf.sha256'
+  ]) {
+    try { fs.rmSync(path.join(dataDirectory, 'models', name), { force: true }); } catch {}
+  }
+  return { modelPath, mmprojPath };
 }
 
 async function isModelEndpointReady(baseUrl) {
@@ -565,7 +544,7 @@ async function ensureModelServer(settings) {
 
   const serverPath = path.join(process.resourcesPath, 'llama', 'llama-server.exe');
   if (!fs.existsSync(serverPath)) throw new Error('محرك النموذج المحلي غير موجود في التثبيت.');
-  const modelPath = await ensureLocalModelFile();
+  const { modelPath, mmprojPath } = await ensureLocalModelAssets();
   const modelUrl = new URL(baseUrl);
   const port = modelUrl.port || '1234';
   const modelName = settings.model.name || 'AbuHumaid';
@@ -582,6 +561,8 @@ async function ensureModelServer(settings) {
     '--host', '127.0.0.1',
     '--port', port,
     '--model', modelPath,
+    '--mmproj', mmprojPath,
+    '--no-mmproj-offload',
     '--ctx-size', String(profile.context),
     '--threads', String(profile.threads),
     '--threads-batch', String(profile.threads),
@@ -773,69 +754,47 @@ app.whenReady().then(() => {
     if (payload instanceof Uint8Array) audioBytes = Buffer.from(payload);
     else if (payload instanceof ArrayBuffer) audioBytes = Buffer.from(payload);
     else throw new Error('بيانات الصوت غير صالحة.');
-    if (audioBytes.length < 44 || audioBytes.length > 20 * 1024 * 1024 ||
+    if (audioBytes.length < 44 || audioBytes.length > 12 * 1024 * 1024 ||
         audioBytes.toString('ascii', 0, 4) !== 'RIFF' ||
         audioBytes.toString('ascii', 8, 12) !== 'WAVE') {
       throw new Error('ملف الصوت غير صالح أو حجمه أكبر من المسموح.');
     }
-
-    const audioPath = path.join(dataDirectory, 'attachments', 'see-hear-' + randomUUID() + '.wav');
-    fs.writeFileSync(audioPath, audioBytes);
-    const modelParent = path.join(dataDirectory, 'models');
-    const executable = app.isPackaged
-      ? path.join(process.resourcesPath, 'voice', 'voice-agent.exe')
-      : (process.env.PYTHON_EXECUTABLE || 'python');
-    const args = app.isPackaged
-      ? ['--transcribe', audioPath, modelParent]
-      : [path.join(__dirname, 'tools', 'voice_agent.py'), '--transcribe', audioPath, modelParent];
-
+    const settings = readJson(settingsPath(), defaultSettings());
+    const usingBundledModel = await ensureModelServer(settings);
+    const baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
     try {
-      return await new Promise((resolve, reject) => {
-        const child = spawn(executable, args, {
-          cwd: __dirname,
-          stdio: ['ignore', 'pipe', 'pipe'],
-          windowsHide: true
-        });
-        let stdout = '';
-        let stderr = '';
-        let timedOut = false;
-        const timeout = setTimeout(() => {
-          timedOut = true;
-          try { child.kill(); } catch {}
-          reject(new Error('انتهت مهلة تحليل الصوت المحلي.'));
-        }, 180000);
-
-        child.stdout.setEncoding('utf8');
-        child.stdout.on('data', (chunk) => { stdout += chunk; });
-        child.stderr.setEncoding('utf8');
-        child.stderr.on('data', (chunk) => { stderr += chunk; });
-        child.once('error', (error) => {
-          clearTimeout(timeout);
-          reject(new Error('تعذر تشغيل محرك تحليل الصوت: ' + error.message));
-        });
-        child.once('exit', (code) => {
-          clearTimeout(timeout);
-          if (timedOut) return;
-          const lines = stdout.split(/\r?\n/).filter(Boolean);
-          let transcript = '';
-          let reportedError = '';
-          for (const line of lines) {
-            try {
-              const event = JSON.parse(line);
-              if (event.event === 'transcription') transcript = String(event.text || '');
-              if (event.event === 'error') reportedError = String(event.message || 'تعذر تحليل الصوت.');
-            } catch {}
-          }
-          if (code !== 0 || reportedError) {
-            return reject(new Error(reportedError || stderr.slice(-500) || 'تعذر تحليل الصوت.'));
-          }
-          resolve({ text: transcript });
-        });
+      const response = await fetch(baseUrl + '/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: settings.model.name || 'AbuHumaid',
+          messages: [{
+            role: 'user',
+            content: [
+              { type: 'text', text: 'استمع إلى التسجيل واكتب الكلام المنطوق كما قيل باللغة نفسها. لا تضف شرحاً أو تخميناً. إذا لم يوجد كلام واضح فقل: لم أسمع كلاماً واضحاً.' },
+              { type: 'input_audio', input_audio: { data: audioBytes.toString('base64'), format: 'wav' } }
+            ]
+          }],
+          temperature: 0.1,
+          max_tokens: 300,
+          stream: false
+        }),
+        signal: AbortSignal.timeout(180000)
       });
+      const raw = await response.text();
+      if (!response.ok) throw new Error('تعذر تحليل الصوت بالنموذج: HTTP ' + response.status + ' ' + raw.slice(0, 400));
+      const data = JSON.parse(raw);
+      const content = data?.choices?.[0]?.message?.content;
+      const transcript = typeof content === 'string'
+        ? content.trim()
+        : Array.isArray(content) ? content.map((part) => part.text || '').join('\n').trim() : '';
+      if (!transcript) throw new Error('لم يرجع النموذج نصاً من التسجيل الصوتي.');
+      return { text: transcript };
     } finally {
-      try { fs.unlinkSync(audioPath); } catch {}
+      if (usingBundledModel && currentPerformanceMode(settings) === 'gaming') stopModelServer();
     }
   });
+
   ipcMain.handle('settings:get', () => readJson(settingsPath(), defaultSettings()));
   ipcMain.handle('settings:save', (_event, partial) => {
     const current = readJson(settingsPath(), defaultSettings());
@@ -1112,23 +1071,12 @@ app.whenReady().then(() => {
     let modelName = '';
     let temperature = Number(settings.model.temperature ?? 0.7);
 
-    if (images.length && settings.vision && settings.vision.baseUrl) {
-      baseUrl = String(settings.vision.baseUrl).replace(/\/+$/, '');
-      if (!isLoopbackUrl(baseUrl)) throw new Error('عنوان نموذج الرؤية يجب أن يكون محلياً.');
-      if (!await isModelEndpointReady(baseUrl)) {
-        throw new Error('خادم نموذج الرؤية غير متصل. شغّل نموذجاً محلياً يدعم الصور ثم أعد المحاولة.');
-      }
-      modelName = settings.vision.name || 'local-vision-model';
-      temperature = 0.2;
-    } else if (images.length) {
-      throw new Error('تحليل الصور والشاشة يحتاج عنوان خادم رؤية محلياً في إعدادات الرؤية. النموذج النصي المدمج لا يعالج الصور.');
-    } else {
-      diagnosticStage = 'تشغيل النموذج أو الاتصال به';
-      usingBundledModel = await ensureModelServer(settings);
-      baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
-      if (!isLoopbackUrl(baseUrl)) throw new Error('رفض الاتصال: عنوان النموذج ليس محلياً.');
-      modelName = settings.model.name || 'AbuHumaid';
-    }
+    diagnosticStage = 'تشغيل النموذج أو الاتصال به';
+    usingBundledModel = await ensureModelServer(settings);
+    baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
+    if (!isLoopbackUrl(baseUrl)) throw new Error('رفض الاتصال: عنوان النموذج ليس محلياً.');
+    modelName = settings.model.name || 'AbuHumaid';
+    if (images.length) temperature = 0.2;
 
     const lastUserIndex = messages.map((message) => message.role).lastIndexOf('user');
     if (lastUserIndex >= 0 && (extraText.length || images.length)) {
