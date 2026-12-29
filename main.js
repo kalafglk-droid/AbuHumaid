@@ -889,12 +889,12 @@ app.whenReady().then(() => {
           ...messages.flatMap((item) => [
             '## ' + (item.role === 'user' ? 'أنت' : 'أبو حميد'),
             '',
-            item.quote ? '> ' + item.quote.split(/\\r?\\n/).join('\\n> ') : '',
+            item.quote ? '> ' + item.quote.split(/\r?\n/).join('\n> ') : '',
             item.content,
             item.attachments.length ? '**المرفقات:** ' + item.attachments.join('، ') : '',
             ''
           ].filter((line) => line !== undefined))
-        ].join('\\n');
+        ].join('\n');
     fs.writeFileSync(result.filePath, document, 'utf8');
     return { saved: true, filePath: result.filePath };
   });
