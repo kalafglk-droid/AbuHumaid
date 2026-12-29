@@ -579,3 +579,128 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .performance-readings strong { color:#f4efff; font-size:12px; overflow-wrap:anywhere; }
 .performance-note { margin:12px 2px 0; color:#a99fba; font-size:10px; line-height:1.7; }
 @media (max-width: 760px) { .performance-panel { right: 12px; bottom: 12px; } }
+
+
+/* Appearance layering and complete theme correction */
+.app-shell::before {
+  z-index: 0;
+}
+.app-shell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: .72;
+  background-image:
+    radial-gradient(1.4px 1.4px at 8% 17%, #ffffff 98%, transparent),
+    radial-gradient(1px 1px at 22% 72%, #d8c7ff 98%, transparent),
+    radial-gradient(1.8px 1.8px at 39% 31%, #ffffff 98%, transparent),
+    radial-gradient(1px 1px at 56% 84%, #d8c7ff 98%, transparent),
+    radial-gradient(1.4px 1.4px at 73% 22%, #ffffff 98%, transparent),
+    radial-gradient(1.8px 1.8px at 91% 63%, #d8c7ff 98%, transparent),
+    radial-gradient(1px 1px at 84% 9%, #ffffff 98%, transparent);
+  background-size: 360px 280px;
+  animation: star-drift 110s linear infinite;
+}
+.app-shell > * { position: relative; z-index: 2; }
+:root { --chat-overlay-color: 16,17,20; }
+:root[data-theme="light"] {
+  --chat-overlay-color: 248,247,251;
+}
+.chat-area::before {
+  background-image:
+    linear-gradient(rgba(var(--chat-overlay-color),var(--chat-overlay-opacity)), rgba(var(--chat-overlay-color),var(--chat-overlay-opacity))),
+    var(--chat-bg-gradient),
+    var(--chat-bg-image);
+}
+:root[data-theme="light"] .sidebar {
+  background: rgba(250,249,253,var(--app-panel-opacity));
+  color: #292532;
+}
+:root[data-theme="light"] .topbar {
+  background: rgba(250,249,253,var(--app-panel-opacity));
+  border-color: #ded9e8;
+  color: #292532;
+}
+:root[data-theme="light"] .composer-area {
+  background: linear-gradient(180deg,transparent 0%,rgba(246,244,250,.82) 22%);
+}
+:root[data-theme="light"] .composer {
+  background: rgba(255,255,255,var(--app-panel-opacity));
+  border-color: #d8d2e2;
+}
+:root[data-theme="light"] .composer textarea { color: #282431; }
+:root[data-theme="light"] .message-content {
+  background: rgba(255,255,255,.91);
+  color: #292532;
+  border-color: #ded9e8;
+}
+:root[data-theme="light"] .message-row.user .message-content {
+  background: rgba(232,226,243,.94);
+  border-color: #d8d0e5;
+}
+:root[data-theme="light"] .message-name,
+:root[data-theme="light"] .message-meta,
+:root[data-theme="light"] .message-attachments { color: #716a7b; }
+:root[data-theme="light"] .message-row.assistant .message-avatar {
+  background: #7451aa;
+  color: #fff;
+}
+:root[data-theme="light"] .message-row.user .message-avatar {
+  background: #ded8e9;
+  color: #342b43;
+}
+:root[data-theme="light"] .welcome-symbol {
+  background: linear-gradient(145deg,#c8b8e8,#8d75b8);
+  color: #241b32;
+}
+:root[data-theme="light"] .welcome-hints > div {
+  background: rgba(255,255,255,.88);
+  border-color: #ddd7e7;
+  color: #292532;
+}
+:root[data-theme="light"] .sidebar-settings,
+:root[data-theme="light"] .sidebar-memory,
+:root[data-theme="light"] .thread-item { color: #514a5d; }
+:root[data-theme="light"] .thread-item:hover,
+:root[data-theme="light"] .thread-item.active { background: #e9e5f0; color: #292532; }
+:root[data-theme="light"] .new-chat-button {
+  background: #eee9f6;
+  color: #44345e;
+  border-color: #d8cfe8;
+}
+:root[data-theme="light"] .icon-button,
+:root[data-theme="light"] .composer-tool { color: #514a5d; }
+:root[data-theme="light"] .watch-button,
+:root[data-theme="light"] .voice-toggle {
+  background: #eeeaf4;
+  color: #51465f;
+  border-color: #d8d0e5;
+}
+:root[data-theme="light"] .settings-dialog,
+:root[data-theme="light"] .memory-dialog,
+:root[data-theme="light"] .watch-dialog {
+  background: #faf9fd;
+  color: #292532;
+  border-color: #ded9e8;
+}
+:root[data-theme="light"] .settings-header,
+:root[data-theme="light"] .settings-section { border-color: #e4dfeb; }
+:root[data-theme="light"] .settings-header h2,
+:root[data-theme="light"] .settings-section h3 { color: #342b43; }
+:root[data-theme="light"] .settings-header p,
+:root[data-theme="light"] .settings-section label,
+:root[data-theme="light"] .settings-help { color: #716a7b; }
+:root[data-theme="light"] .settings-section input:not([type=checkbox]),
+:root[data-theme="light"] .settings-section select,
+:root[data-theme="light"] .memory-editor input,
+:root[data-theme="light"] .memory-editor textarea,
+:root[data-theme="light"] #memorySearchInput {
+  background: #fff;
+  color: #282431;
+  border-color: #d8d2e2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell::after { animation: none; }
+}
