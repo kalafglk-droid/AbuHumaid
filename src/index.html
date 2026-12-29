@@ -15,7 +15,7 @@
         <div class="brand-mark" aria-hidden="true">أ</div>
         <div class="brand-copy">
           <strong>أبو حميد</strong>
-          <span>مساعدك المحلي</span>
+          <span>مساعدك الشخصي</span>
         </div>
         <button class="icon-button collapse-button" id="collapseButton" title="طي القائمة" aria-label="طي القائمة">‹</button>
       </div>
@@ -29,10 +29,6 @@
       <nav class="thread-list" id="threadList" aria-label="المحادثات"></nav>
 
       <div class="sidebar-bottom">
-        <div class="local-note"><span class="local-dot"></span><span>بياناتك محفوظة على جهازك</span></div>
-        <button class="sidebar-memory" id="memoryButton">
-          <span>◇</span><span>الذاكرة</span>
-        </button>
         <button class="sidebar-settings" id="settingsButton">
           <span>⚙</span><span>الإعدادات</span>
         </button>
@@ -46,19 +42,10 @@
           <span class="mobile-brand">أبو حميد</span>
           <button class="icon-button expand-sidebar" id="expandSidebarButton" title="إظهار القائمة" aria-label="إظهار القائمة">☰</button>
           <span id="pageTitle">محادثة جديدة</span>
-          <span class="local-badge"><span class="local-dot"></span> محلي</span>
         </div>
         <div class="topbar-actions">
           <span class="model-status" id="modelStatus">الاتصال بالنموذج يتم عند الإرسال</span>
-          <span class="voice-status" id="voiceStatus"><span class="status-dot"></span> الاستماع متوقف</span>
-          <button class="voice-toggle" id="wakeToggleButton" title="تشغيل أو إيقاف نداء أبو حميد">
-            <span class="voice-toggle-icon">◉</span><span id="wakeToggleLabel">تفعيل النداء</span>
-          </button>
-          <button class="watch-button" id="watchButton" title="شوف واسمع الشاشة والصوت">
-            <span>◉</span> شوف واسمع
-          </button>
           <div class="update-actions"><span id="updateStatus">التحديثات غير مهيأة</span><button class="update-button" id="updateButton">تحقق من التحديثات</button></div>
-          <button class="icon-button memory-mobile" id="memoryMobileButton" title="الذاكرة" aria-label="الذاكرة">◇</button>
           <button class="icon-button settings-mobile" id="settingsMobileButton" title="الإعدادات" aria-label="الإعدادات">⚙</button>
         </div>
       </header>
@@ -68,11 +55,11 @@
           <div class="welcome" id="welcome">
             <div class="welcome-symbol">أ</div>
             <h1>أنا أبو حميد</h1>
-            <p>احكِ معي بشكل طبيعي. أول رسالة تشغّل النموذج المحلي وتجهّزه على جهازك. وللمحادثة الصوتية فعّل النداء ثم قل «أبو حميد».</p>
+            <p>احكِ معي بشكل طبيعي. أول رسالة تشغّل النموذج وتجهّزه على جهازك. وللمحادثة الصوتية فعّل النداء ثم قل «أبو حميد».</p>
             <div class="welcome-hints">
-              <div><span>◌</span><strong>محادثة محلية</strong><small>سجلّك يبقى على جهازك</small></div>
+              <div><span>◌</span><strong>محادثة ذكية</strong><small>سجلّك يبقى على جهازك</small></div>
               <div><span>⌁</span><strong>صوت ومرفقات</strong><small>إدخال صوتي وملفات عند الحاجة</small></div>
-              <div><span>◇</span><strong>نموذجك أنت</strong><small>اتصال بخادم محلي فقط</small></div>
+              <div><span>◇</span><strong>نموذجك أنت</strong><small>محادثة ذكية</small></div>
             </div>
           </div>
         </div>
@@ -86,40 +73,57 @@
           </div>
           <div class="attachment-list" id="attachmentList"></div>
           <div class="composer">
-            <button class="composer-tool" id="attachButton" title="إرفاق ملف" aria-label="إرفاق ملف">＋</button>
+            <div class="composer-menu-wrap">
+              <button class="composer-tool" id="plusMenuButton" title="المزيد" aria-label="المزيد" aria-expanded="false">＋</button>
+              <div class="composer-menu hidden" id="composerMenu">
+                <button type="button" id="menuAttachButton">إرفاق ملف</button>
+                <button type="button" id="menuExportButton">تصدير المحادثة</button>
+                <button type="button" id="watchButton">شوف واسمع</button>
+              </div>
+            </div>
             <textarea id="promptInput" rows="1" placeholder="اكتب رسالتك إلى أبو حميد..." aria-label="رسالتك"></textarea>
             <button class="composer-tool mic-tool" id="micButton" title="إملاء صوتي" aria-label="إملاء صوتي">♩</button>
             <button class="send-button" id="sendButton" title="إرسال" aria-label="إرسال">↑</button>
           </div>
           <div class="composer-caption">
             <span>Enter للإرسال · Shift + Enter لسطر جديد</span>
-            <span id="dataLocation">يتم حفظ المحادثات محلياً</span>
+            <span id="dataLocation"></span>
           </div>
         </div>
       </footer>
     </main>
   </div>
 
+  <aside class="performance-widget" id="performanceWidget" aria-label="أداء التطبيق">
+    <button class="performance-collapse" id="performanceCollapse" title="إخفاء">−</button>
+    <div class="performance-expanded" id="performanceExpanded">
+      <div class="performance-heading">أداء أبو حميد</div>
+      <div class="performance-grid"><span>CPU</span><strong id="performanceCpu">--%</strong><span>RAM</span><strong id="performanceRam">-- MB</strong></div>
+      <div class="performance-model"><span id="performanceModelState">النموذج غير مثبت</span><small id="performanceModelName">Qwen3 0.6B</small></div>
+    </div>
+    <button class="performance-mini hidden" id="performanceExpand" title="إظهار الأداء">⌃</button>
+  </aside>
+
   <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <section class="settings-dialog">
       <header class="settings-header">
-        <div><h2 id="settingsTitle">إعدادات أبو حميد</h2><p>إعداد اتصال النموذج والصوت المحلي</p></div>
+        <div><h2 id="settingsTitle">إعدادات أبو حميد</h2><p>إعدادات النموذج والصوت</p></div>
         <button class="icon-button" id="closeSettingsButton" aria-label="إغلاق">×</button>
       </header>
       <div class="settings-body">
         <section class="settings-section">
-          <h3>النموذج المحلي</h3>
-          <label for="modelUrlInput">عنوان الخادم المحلي</label>
+          <h3>النموذج</h3>
+          <label for="modelUrlInput">عنوان الخادم</label>
           <input id="modelUrlInput" type="url" spellcheck="false" placeholder="http://127.0.0.1:1234/v1">
           <label for="modelNameInput">اسم النموذج لدى الخادم</label>
           <input id="modelNameInput" type="text" spellcheck="false" placeholder="AbuHumaid">
-          <p class="settings-help">اترك القيم الافتراضية لاستخدام النموذج المدمج. يُنزّل ملف Qwen3 المحلي (نحو 484MB) عند أول رسالة فقط، وبعدها يعمل دون إنترنت. يمكنك إدخال خادم محلي آخر إذا كان يعمل على هذا الجهاز.</p>
-          <p class="settings-help">النموذج المدمج نصي. إذا أردت تحليل الصور والشاشة، شغّل خادم نموذج رؤية محلياً متوافقاً مع OpenAI API، ثم أدخل عنوانه أدناه.</p>
+          <p class="settings-help">اترك القيم الافتراضية لاستخدام النموذج المدمج. يُنزّل ملف Qwen3 (نحو 484MB) عند أول رسالة فقط، وبعدها يعمل دون إنترنت. يمكنك إدخال خادم محلي آخر إذا كان يعمل على هذا الجهاز.</p>
+          <p class="settings-help">النموذج المدمج نصي. إذا أردت تحليل الصور والشاشة، شغّل خادم نموذج رؤية متوافقاً مع OpenAI API، ثم أدخل عنوانه أدناه.</p>
           <label for="visionUrlInput">عنوان خادم نموذج الرؤية (اختياري)</label>
           <input id="visionUrlInput" type="url" spellcheck="false" placeholder="http://127.0.0.1:1235/v1">
           <label for="visionNameInput">اسم نموذج الرؤية لدى الخادم</label>
           <input id="visionNameInput" type="text" spellcheck="false" placeholder="local-vision-model">
-          <p class="settings-help">يجب أن يكون الخادم على نفس الجهاز. لا يقوم أبو حميد بتنزيل نموذج الرؤية تلقائياً، ولا يرسل اللقطات إلى الإنترنت.</p>
+          <p class="settings-help">لا يقوم أبو حميد بتنزيل نموذج الرؤية تلقائياً.</p>
         </section>
         <section class="settings-section">
           <h3>إدارة موارد الجهاز</h3>
@@ -133,7 +137,7 @@
         </section>
         <section class="settings-section">
           <h3>الصوت والنداء</h3>
-          <label class="check-row"><input id="wakeWordInput" type="checkbox"><span>تشغيل الاستماع لكلمة «أبو حميد» عند بدء التطبيق</span></label>
+          <label class="check-row"><input id="wakeWordInput" type="checkbox"><span>تفعيل النداء «أبو حميد» وتشغيله عند بدء التطبيق</span></label>
           <label class="check-row"><input id="speakRepliesInput" type="checkbox"><span>قراءة ردود المحادثات الكتابية بصوت مسموع</span></label>
           <label for="speechLocaleInput">لغة الإملاء اليدوي</label>
           <select id="speechLocaleInput">
@@ -142,7 +146,11 @@
             <option value="ar">العربية</option>
             <option value="en-US">English (US)</option>
           </select>
-          <p class="settings-help">عند تفعيل النداء، يستمع محرك عربي محلي للمايك وينتظر «أبو حميد». نموذج التعرف حجمه نحو 318MB ويُنزل عند أول تفعيل فقط. بعد التنزيل يبقى التعرف محلياً. يمكنك إيقاف المايك من الزر أعلى التطبيق.</p>
+          <p class="settings-help">عند تفعيل النداء، يستمع محرك عربي محلي للمايك وينتظر «أبو حميد». نموذج التعرف حجمه نحو 318MB ويُنزل عند أول تفعيل فقط. بعد التنزيل يبقى التعرف على جهازك. يمكنك إيقاف النداء من هذا الخيار في أي وقت.</p>
+        </section>
+        <section class="settings-section">
+          <h3>الذاكرة</h3>
+          <button class="secondary-button" id="openMemoryFromSettings">إدارة الذاكرة</button>
         </section>
         <section class="settings-section appearance-settings">
           <h3>المظهر والخلفيات</h3>
@@ -177,7 +185,11 @@
             <div><input id="backgroundBlurInput" type="range" min="0" max="20" step="1"><output id="backgroundBlurValue">0px</output></div>
           </div>
           <label class="check-row"><input id="animatedBackgroundInput" type="checkbox"><span>تحريك الخلفيات ببطء</span></label>
-          <p class="settings-help">يمكنك وضع صورة مختلفة للتطبيق والمحادثة، مع تغيير التدرج والشفافية والضبابية. تُحفظ الصور والإعدادات محلياً على جهازك.</p>
+          <p class="settings-help">يمكنك وضع صورة مختلفة للتطبيق والمحادثة، مع تغيير التدرج والشفافية والضبابية. تُحفظ الصور والإعدادات على جهازك.</p>
+        </section>
+        <section class="settings-section">
+          <h3>حول</h3>
+          <button class="secondary-button" id="openAboutButton">معلومات التطبيق</button>
         </section>
         <section class="settings-section update-settings">
           <h3>التحديث من داخل التطبيق</h3>
@@ -186,12 +198,49 @@
         <section class="settings-section">
           <h3>التخزين</h3>
           <p class="storage-location" id="settingsDataLocation">جارٍ تحديد مجلد البيانات...</p>
-          <p class="settings-help">يحاول أبو حميد حفظ المحادثات والإعدادات والنماذج في D:\\AbuHumaidData.</p>
+          <p class="settings-help">مسار حفظ بيانات التطبيق.</p>
         </section>
       </div>
       <footer class="settings-footer">
         <span id="settingsFeedback" role="status"></span>
         <button class="primary-button" id="saveSettingsButton">حفظ الإعدادات</button>
+      </footer>
+    </section>
+  </div>
+
+  <div class="modal-backdrop hidden" id="aboutModal" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+    <section class="settings-dialog about-dialog">
+      <header class="settings-header">
+        <div><h2 id="aboutTitle">حول أبو حميد</h2><p>معلومات التطبيق والإصدار والتقنيات</p></div>
+        <button class="icon-button" id="closeAboutButton" aria-label="إغلاق">×</button>
+      </header>
+      <div class="settings-body">
+        <section class="settings-section">
+          <h3>عن التطبيق</h3>
+          <p>أبو حميد مساعد مكتبي عربي. تتحدث معه مباشرة، وهو المساعد نفسه وليس شخصية وسيطة. يدعم المحادثة النصية، النداء الصوتي، إدارة الذاكرة، المرفقات، ومراقبة الشاشة والصوت عند الطلب.</p>
+          <p class="settings-help">إصدار التطبيق: <strong id="aboutVersion">0.8.0</strong></p>
+        </section>
+        <section class="settings-section">
+          <h3>المزايا</h3>
+          <p>نموذج Qwen3 0.6B للمحادثة النصية، النداء الصوتي العربي، حفظ المحادثات والذكريات، أوضاع أداء مختلفة، تخصيص الواجهة، تصدير المحادثات، والتحقق من التحديثات داخل التطبيق.</p>
+        </section>
+        <section class="settings-section">
+          <h3>التقنيات</h3>
+          <p>Electron وNode.js لتطبيق سطح المكتب، llama.cpp لتشغيل النموذج النصي، Qwen3 0.6B للنصوص، وVosk للتعرف على الكلام. إخراج الصوت يعتمد على أصوات Windows أو Chromium المتاحة.</p>
+        </section>
+        <section class="settings-section">
+          <h3>الحدود الحالية</h3>
+          <p>تحليل الصور والشاشة يحتاج خادم رؤية متوافقاً يعمل على الجهاز، ولا يُنزّل التطبيق نموذج رؤية تلقائياً. تحليل الصوت يحوّل الكلام إلى نص ولا يفسّر الموسيقى أو المؤثرات بشكل مستقل.</p>
+        </section>
+        <section class="settings-section">
+          <h3>المطور والحقوق</h3>
+          <p>المطور: kalafglk-droid</p>
+          <p class="settings-help">© 2026. حقوق المشروع محفوظة لصاحبه. لا يعلن المستودع عن رخصة مفتوحة المصدر حالياً.</p>
+        </section>
+      </div>
+      <footer class="settings-footer">
+        <span></span>
+        <button class="primary-button" id="closeAboutFooterButton">إغلاق</button>
       </footer>
     </section>
   </div>

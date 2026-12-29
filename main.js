@@ -138,7 +138,7 @@ function defaultSettings() {
       theme: 'dark', sidebarCollapsed: false,
       appBackgroundDataUrl: null, chatBackgroundDataUrl: null,
       panelOpacity: 0.92, chatOverlayOpacity: 0.84,
-      backgroundBlur: 0, gradient: 'forest', animatedBackground: false
+      backgroundBlur: 0, gradient: 'violet', animatedBackground: false
     },
     performance: { mode: 'balanced' }
   };
@@ -337,6 +337,37 @@ const MODEL_FILE_NAME = 'Qwen3-0.6B-Q4_K_M.gguf';
 const MODEL_DOWNLOAD_URL = 'https://huggingface.co/lmstudio-community/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf';
 const MODEL_SHA256 = 'cd47557a67d8e7f2891d98b5e1dbf2988544569fdf4f1bdb30e92b71aa61b548';
 
+let performanceMetricsBusy = false;
+
+async function emitPerformanceMetrics() {
+  if (!mainWindow || mainWindow.isDestroyed() || performanceMetricsBusy) return;
+  performanceMetricsBusy = true;
+  try {
+    const metrics = app.getAppMetrics();
+    const cpuPercent = metrics.reduce((sum, item) => sum + Number(item.cpu?.percentCPUUsage || 0), 0);
+    const ramMb = metrics.reduce((sum, item) => sum + Number(item.memory?.workingSetSize || 0), 0) / 1024;
+    const settings = readJson(settingsPath(), defaultSettings());
+    const modelPath = path.join(dataDirectory, 'models', MODEL_FILE_NAME);
+    const bundledProcessRunning = Boolean(
+      modelProcess && !modelProcess.killed && modelProcess.exitCode === null
+    );
+    const connectedModelRunning = bundledProcessRunning
+      ? false
+      : await isModelEndpointReady(settings.model?.baseUrl || defaultSettings().model.baseUrl);
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send('performance:event', {
+      cpuPercent: Math.max(0, Math.round(cpuPercent)),
+      ramMb: Math.max(0, Math.round(ramMb)),
+      modelInstalled: fs.existsSync(modelPath),
+      modelRunning: bundledProcessRunning || connectedModelRunning,
+      modelName: settings.model?.name && settings.model.name !== 'AbuHumaid'
+        ? String(settings.model.name).slice(0, 80)
+        : 'Qwen3 0.6B'
+    });
+  } catch { /* Performance telemetry must never interrupt the application. */ }
+  finally { performanceMetricsBusy = false; }
+}
+
 function emitModelEvent(payload) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('model:event', payload);
 }
@@ -347,7 +378,19 @@ async function getFileSha256(filePath) {
   return hash.digest('hex');
 }
 
+let modelDownloadPromise = null;
+
 async function ensureLocalModelFile() {
+  if (modelDownloadPromise) return modelDownloadPromise;
+  modelDownloadPromise = downloadAndVerifyLocalModel();
+  try {
+    return await modelDownloadPromise;
+  } finally {
+    modelDownloadPromise = null;
+  }
+}
+
+async function downloadAndVerifyLocalModel() {
   const modelDirectory = path.join(dataDirectory, 'models');
   ensureDirectory(modelDirectory);
   const modelPath = path.join(modelDirectory, MODEL_FILE_NAME);
@@ -364,45 +407,94 @@ async function ensureLocalModelFile() {
     if (fs.existsSync(markerPath)) fs.unlinkSync(markerPath);
   }
 
-  const temporaryPath = modelPath + '.download';
   emitModelEvent({ event: 'status', status: 'downloading', message: 'تنزيل نموذج أبو حميد المحلي لأول مرة (نحو 484MB)' });
-  try {
-    const response = await fetch(MODEL_DOWNLOAD_URL, { redirect: 'follow' });
-    if (!response.ok || !response.body) throw new Error('تعذر تنزيل النموذج من المصدر.');
-    const total = Number(response.headers.get('content-length') || 0);
+  const attempts = 2;
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const temporaryPath = modelPath + '.' + randomUUID() + '.download';
+    let response;
     let downloaded = 0;
-    let lastReported = 0;
-    const hash = createHash('sha256');
-    const meter = new Transform({
-      transform(chunk, _encoding, callback) {
-        downloaded += chunk.length;
-        hash.update(chunk);
-        const now = Date.now();
-        if (now - lastReported > 250) {
-          lastReported = now;
-          emitModelEvent({
-            event: 'download',
-            downloaded,
-            total,
-            percent: total ? Math.min(100, Math.floor(downloaded * 100 / total)) : null
-          });
-        }
-        callback(null, chunk);
+    try {
+      const url = new URL(MODEL_DOWNLOAD_URL);
+      if (attempt > 1) url.searchParams.set('download', 'true');
+      response = await fetch(url, {
+        redirect: 'follow',
+        headers: { 'Cache-Control': 'no-cache' },
+        signal: AbortSignal.timeout(30 * 60 * 1000)
+      });
+      const contentLengthHeader = response.headers.get('content-length');
+      const expectedLength = contentLengthHeader ? Number(contentLengthHeader) : 0;
+      const contentType = response.headers.get('content-type') || '';
+      const finalUrl = response.url || String(url);
+      if (response.status !== 200 || !response.body) {
+        throw new Error('مصدر النموذج أعاد HTTP ' + response.status + ' (' + finalUrl.slice(0, 240) + ').');
       }
-    });
-    await pipeline(Readable.fromWeb(response.body), meter, fs.createWriteStream(temporaryPath));
-    const actualHash = hash.digest('hex');
-    if (actualHash !== MODEL_SHA256) {
-      throw new Error('فشل التحقق من سلامة النموذج بعد التنزيل (SHA-256 غير مطابق).');
+      if (contentLengthHeader && (!Number.isFinite(expectedLength) || expectedLength <= 0)) {
+        throw new Error('رأس Content-Length غير صالح من مصدر النموذج.');
+      }
+      if (/text\/html|application\/json/i.test(contentType)) {
+        throw new Error('مصدر النموذج أعاد نوع محتوى غير متوقع: ' + contentType.slice(0, 100));
+      }
+
+      let lastReported = 0;
+      const hash = createHash('sha256');
+      const meter = new Transform({
+        transform(chunk, _encoding, callback) {
+          downloaded += chunk.length;
+          hash.update(chunk);
+          const now = Date.now();
+          if (now - lastReported > 250) {
+            lastReported = now;
+            emitModelEvent({
+              event: 'download',
+              downloaded,
+              total: expectedLength,
+              percent: expectedLength ? Math.min(100, Math.floor(downloaded * 100 / expectedLength)) : null
+            });
+          }
+          callback(null, chunk);
+        }
+      });
+      await pipeline(Readable.fromWeb(response.body), meter, fs.createWriteStream(temporaryPath, { flags: 'wx' }));
+      const actualHash = hash.digest('hex');
+      const receivedLength = fs.statSync(temporaryPath).size;
+      if (expectedLength && receivedLength !== expectedLength) {
+        throw new Error('اكتمل الاتصال بحجم غير مطابق: وصل ' + receivedLength + ' بايت من أصل ' + expectedLength + '.');
+      }
+      if (receivedLength < 400 * 1024 * 1024) {
+        throw new Error('حجم ملف النموذج أصغر من المتوقع: ' + receivedLength + ' بايت.');
+      }
+      if (actualHash !== MODEL_SHA256) {
+        throw new Error(
+          'فشل التحقق من سلامة النموذج (SHA-256 غير مطابق). الحجم: ' + receivedLength +
+          ' بايت، البصمة المستلمة: ' + actualHash +
+          '، نوع المحتوى: ' + (contentType || 'غير محدد') +
+          '، المصدر النهائي: ' + finalUrl.slice(0, 240)
+        );
+      }
+      fs.renameSync(temporaryPath, modelPath);
+      fs.writeFileSync(markerPath, MODEL_SHA256, 'utf8');
+      emitModelEvent({ event: 'download', downloaded: receivedLength, total: receivedLength, percent: 100 });
+      return modelPath;
+    } catch (error) {
+      lastError = error;
+      try { if (fs.existsSync(temporaryPath)) fs.unlinkSync(temporaryPath); } catch {}
+      const diagnostic = String(error?.message || error).slice(0, 1200);
+      try {
+        fs.appendFileSync(
+          path.join(dataDirectory, 'logs', 'model-download.log'),
+          '[' + new Date().toISOString() + '] attempt ' + attempt + '/' + attempts +
+          '; bytes=' + downloaded + '; error=' + diagnostic + '\n',
+          'utf8'
+        );
+      } catch {}
+      if (attempt < attempts) {
+        emitModelEvent({ event: 'status', status: 'retrying', message: 'تعذر التحقق من التنزيل. أعيد المحاولة مرة واحدة.' });
+        await waitFor(1200);
+      }
     }
-    fs.renameSync(temporaryPath, modelPath);
-    fs.writeFileSync(markerPath, MODEL_SHA256, 'utf8');
-    emitModelEvent({ event: 'download', downloaded, total: total || downloaded, percent: 100 });
-    return modelPath;
-  } catch (error) {
-    try { if (fs.existsSync(temporaryPath)) fs.unlinkSync(temporaryPath); } catch {}
-    throw error;
   }
+  throw lastError || new Error('تعذر تنزيل نموذج أبو حميد والتحقق منه.');
 }
 
 async function isModelEndpointReady(baseUrl) {
@@ -530,6 +622,8 @@ function createWindow() {
 
 app.whenReady().then(() => {
   dataDirectory = resolveDataDirectory();
+  const performanceTimer = setInterval(emitPerformanceMetrics, 2000);
+  performanceTimer.unref?.();
 
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
     const isAppWindow = Boolean(
@@ -766,6 +860,54 @@ app.whenReady().then(() => {
     if (!history || !Array.isArray(history.threads)) throw new Error('بيانات المحادثات غير صالحة.');
     writeJson(historyPath(), history);
     return true;
+  });
+
+  ipcMain.handle('conversation:export', async (_event, payload) => {
+    if (!payload || !Array.isArray(payload.messages)) {
+      throw new Error('لا توجد محادثة صالحة للتصدير.');
+    }
+    const title = String(payload.title || 'محادثة أبو حميد').trim().slice(0, 120) || 'محادثة أبو حميد';
+    const messages = payload.messages.slice(-500).map((item) => ({
+      role: item && item.role === 'user' ? 'user' : 'assistant',
+      content: String(item && item.content || '').slice(0, 20000),
+      quote: String(item && item.quote || '').slice(0, 5000),
+      createdAt: String(item && item.createdAt || ''),
+      attachments: Array.isArray(item && item.attachments)
+        ? item.attachments.slice(0, 8).map((file) => String(file && file.name || '').slice(0, 180))
+        : []
+    })).filter((item) => item.content || item.quote || item.attachments.length);
+    if (!messages.length) throw new Error('المحادثة فارغة ولا يوجد شيء لتصديره.');
+
+    const safeName = title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').slice(0, 80) || 'محادثة';
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'تصدير المحادثة',
+      defaultPath: safeName + '-' + stamp + '.md',
+      filters: [
+        { name: 'ملف Markdown', extensions: ['md'] },
+        { name: 'ملف JSON', extensions: ['json'] }
+      ]
+    });
+    if (result.canceled || !result.filePath) return { saved: false };
+
+    const document = path.extname(result.filePath).toLowerCase() === '.json'
+      ? JSON.stringify({ title, exportedAt: new Date().toISOString(), messages }, null, 2)
+      : [
+          '# ' + title,
+          '',
+          '_تصدير من أبو حميد في ' + new Date().toLocaleString('ar-JO') + '_',
+          '',
+          ...messages.flatMap((item) => [
+            '## ' + (item.role === 'user' ? 'أنت' : 'أبو حميد'),
+            '',
+            item.quote ? '> ' + item.quote.split(/\r?\n/).join('\n> ') : '',
+            item.content,
+            item.attachments.length ? '**المرفقات:** ' + item.attachments.join('، ') : '',
+            ''
+          ].filter((line) => line !== undefined))
+        ].join('\n');
+    fs.writeFileSync(result.filePath, document, 'utf8');
+    return { saved: true, filePath: result.filePath };
   });
 
   ipcMain.handle('memory:get', () => readMemoryStore());

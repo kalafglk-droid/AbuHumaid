@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('abuHumaid', {
   saveSettings: (settings) => ipcRenderer.invoke('settings:save', settings),
   getHistory: () => ipcRenderer.invoke('history:get'),
   saveHistory: (history) => ipcRenderer.invoke('history:save', history),
+  exportConversation: (conversation) => ipcRenderer.invoke('conversation:export', conversation),
   getMemories: () => ipcRenderer.invoke('memory:get'),
   saveMemory: (memory) => ipcRenderer.invoke('memory:save', memory),
   deleteMemory: (id) => ipcRenderer.invoke('memory:delete', id),
@@ -30,6 +31,12 @@ contextBridge.exposeInMainWorld('abuHumaid', {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on('updates:event', listener);
     return () => ipcRenderer.removeListener('updates:event', listener);
+  },
+  onPerformanceEvent: (callback) => {
+    if (typeof callback !== 'function') throw new TypeError('Performance event callback must be a function.');
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('performance:event', listener);
+    return () => ipcRenderer.removeListener('performance:event', listener);
   },
   onModelEvent: (callback) => {
     if (typeof callback !== 'function') throw new TypeError('Model event callback must be a function.');

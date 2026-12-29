@@ -11,7 +11,7 @@ on:
       - 'tools/**'
       - 'tests/**'
       - 'requirements-voice.txt'
-      - '.github/workflows/validate.yml'
+      - '.github/workflows/**'
   pull_request:
     branches: [main]
     paths:
@@ -21,6 +21,7 @@ on:
       - 'src/**'
       - 'tools/**'
       - 'requirements-voice.txt'
+      - '.github/workflows/**'
 
 jobs:
   syntax:

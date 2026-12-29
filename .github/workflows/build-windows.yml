@@ -98,10 +98,32 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Check whether this version is already published
+        if: github.ref == 'refs/heads/main'
+        id: release-check
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (node -p "require('./package.json').version").Trim()
+          $tag = "v$version"
+          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            "publish=false" >> $env:GITHUB_OUTPUT
+            Write-Host "Release $tag already exists. Skipping republish."
+          } else {
+            "publish=true" >> $env:GITHUB_OUTPUT
+            "tag_name=$tag" >> $env:GITHUB_OUTPUT
+            Write-Host "Release $tag will be created after the successful build."
+          }
+
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/main' && steps.release-check.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ steps.release-check.outputs.tag_name }}
+          target_commitish: ${{ github.sha }}
+          name: أبو حميد ${{ steps.release-check.outputs.tag_name }}
           files: |
             release/*.exe
             release/latest.yml
@@ -109,3 +131,21 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
+
+      - name: Publish GitHub Release from version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          files: |
+            release/*.exe
+            release/latest.yml
+            release/*.blockmap
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          make_latest: true
+          fail_on_unmatched_files: true
