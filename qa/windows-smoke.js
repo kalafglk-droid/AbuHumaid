@@ -319,7 +319,7 @@ async function main() {
   record('تشغيل مسار التقاط الميكروفون داخل شوف واسمع', /يلتقط/.test(watchSetup.micStatus), watchSetup.micStatus);
   if (watchSetup.nativeSystemTrackCount < 1) throw new Error('لم يوفر Windows مسار loopback لصوت الكمبيوتر عند مشاركة الشاشة.');
   record('توفير Windows لمسار صوت الكمبيوتر الأصلي', true, 'عدد المسارات الأصلية: ' + watchSetup.nativeSystemTrackCount);
-  record('قراءة موقع مؤشر الماوس داخل جلسة المشاهدة', /\\d+/.test(watchSetup.cursor), watchSetup.cursor);
+  record('قراءة موقع مؤشر الماوس داخل جلسة المشاهدة', watchSetup.cursor.includes(',') && /[0-9]/.test(watchSetup.cursor), watchSetup.cursor);
 
   const screenQuestion = await cdp.evaluate(`(() => {
     document.getElementById('watchQuestionInput').value = 'اقرأ الرقم الأسود الكبير داخل الشريط الأصفر. أجب بالأرقام فقط.';
