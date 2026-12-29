@@ -241,6 +241,122 @@ async function main() {
   if (!/hello|abu|humaid/i.test(audioAnswer)) throw new Error('فشل اختبار فهم الصوت: ' + audioAnswer);
   record('فهم صوت عبر واجهة تحليل الصوت', true, audioAnswer.slice(0, 120));
 
+  // Exercise the actual "شوف واسمع" window, not only direct model APIs.
+  const watchSetup = await cdp.evaluate(`(async () => {
+    const marker = document.createElement('div');
+    marker.id = 'qa-screen-marker';
+    marker.textContent = '7391';
+    Object.assign(marker.style, {
+      position: 'fixed', left: '18px', top: '90px', zIndex: '2147483647',
+      background: '#ffeb00', color: '#000', font: '900 104px/1 Arial',
+      padding: '24px 36px', border: '8px solid #000', borderRadius: '12px'
+    });
+    document.body.appendChild(marker);
+
+    const micContext = new (window.AudioContext || window.webkitAudioContext)();
+    await micContext.resume();
+    const micDestination = micContext.createMediaStreamDestination();
+    const originalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (constraints) =>
+      constraints && constraints.audio ? micDestination.stream : originalGetUserMedia(constraints);
+    window.__qaMic = { context: micContext, destination: micDestination };
+
+    document.getElementById('watchButton').click();
+    const wait = async (test, timeout = 30000) => {
+      const end = Date.now() + timeout;
+      while (Date.now() < end) {
+        const value = await test();
+        if (value) return value;
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+      throw new Error('انتهت مهلة اختبار نافذة شوف واسمع.');
+    };
+    await wait(() => document.querySelectorAll('.screen-source-card').length > 0);
+    const sources = await window.abuHumaid.listScreenSources();
+    const screenIndex = sources.findIndex(source => String(source.id).startsWith('screen:'));
+    const index = screenIndex >= 0 ? screenIndex : 0;
+    const source = sources[index];
+    if (!source) throw new Error('لم يعثر التطبيق على مصدر شاشة للاختبار.');
+    const cards = Array.from(document.querySelectorAll('.screen-source-card'));
+    const card = cards.find(item => item.textContent.trim() === source.name) || cards[index];
+    if (!card) throw new Error('لم تظهر بطاقة مصدر الشاشة المختار.');
+    card.click();
+    await wait(() => {
+      const video = document.getElementById('watchPreview');
+      const session = document.getElementById('watchSession');
+      return session && !session.classList.contains('hidden') &&
+        video && video.readyState >= 2 && video.videoWidth > 0;
+    }, 45000);
+    await wait(() => document.getElementById('watchMicStatus').textContent.includes('يلتقط'), 15000);
+    return {
+      source: source.name,
+      width: document.getElementById('watchPreview').videoWidth,
+      height: document.getElementById('watchPreview').videoHeight,
+      micStatus: document.getElementById('watchMicStatus').textContent,
+      systemStatus: document.getElementById('watchSystemAudioStatus').textContent,
+      cursor: document.getElementById('cursorStatus').textContent
+    };
+  })()`);
+  record('فتح شوف واسمع والتقاط الشاشة الحي', Boolean(watchSetup.width && watchSetup.height),
+    watchSetup.source + ' ' + watchSetup.width + 'x' + watchSetup.height);
+  record('تشغيل مسار التقاط الميكروفون داخل شوف واسمع', /يلتقط/.test(watchSetup.micStatus), watchSetup.micStatus);
+
+  const screenQuestion = await cdp.evaluate(`(() => {
+    document.getElementById('watchQuestionInput').value = 'اقرأ الرقم الأسود الكبير داخل الشريط الأصفر. أجب بالأرقام فقط.';
+    const before = document.querySelectorAll('.message-row.assistant .message-content').length;
+    document.getElementById('analyzeCurrentFrameButton').click();
+    return before;
+  })()`);
+  const screenMessages = await waitUntil(async () => {
+    const current = await assistantMessages();
+    return current.length > screenQuestion ? current : null;
+  }, 360000, 'تحليل لقطة الشاشة الملتقطة من نافذة شوف واسمع', 1000);
+  const screenAnswer = screenMessages[screenMessages.length - 1] || '';
+  if (!/7391/.test(screenAnswer.replace(/[^0-9]/g, ''))) {
+    throw new Error('التقط التطبيق الشاشة لكنه لم يقرأ علامة الاختبار من الصورة: ' + screenAnswer);
+  }
+  record('فهم لقطة شاشة حقيقية من واجهة شوف واسمع', true, screenAnswer.slice(0, 120));
+  await captureScreenshot('watch-session.png');
+
+  const audioCapture = await cdp.evaluate(`(async () => {
+    const base64 = ${JSON.stringify(audioBase64)};
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const wav = await window.__qaMic.context.decodeAudioData(bytes.buffer.slice(0));
+    const micSource = window.__qaMic.context.createBufferSource();
+    micSource.buffer = wav;
+    micSource.connect(window.__qaMic.destination);
+    micSource.start();
+
+    const systemContext = new (window.AudioContext || window.webkitAudioContext)();
+    await systemContext.resume();
+    const systemSource = systemContext.createBufferSource();
+    systemSource.buffer = wav;
+    systemSource.connect(systemContext.destination);
+    systemSource.start();
+    window.__qaSystemContext = systemContext;
+    await new Promise(resolve => setTimeout(resolve, Math.max(2500, wav.duration * 1000 + 1200)));
+    return {
+      micLevel: document.getElementById('watchMicLevel').style.width,
+      systemStatus: document.getElementById('watchSystemAudioStatus').textContent,
+      systemLevel: document.getElementById('watchSystemAudioLevel').style.width
+    };
+  })()`);
+  if (!/يلتقط/.test(audioCapture.systemStatus)) {
+    throw new Error('لم يتم إنشاء مسار صوت الكمبيوتر عبر الالتقاط: ' + audioCapture.systemStatus);
+  }
+  record('التقاط صوت الكمبيوتر أثناء مشاركة الشاشة', true,
+    audioCapture.systemStatus + '، مستوى الإشارة ' + audioCapture.systemLevel);
+
+  await cdp.evaluate('document.getElementById("analyzeRecentAudioButton").click()');
+  const transcript = await waitUntil(async () => {
+    const micText = await cdp.evaluate('document.getElementById("watchMicTranscript").textContent');
+    return /hello|abu|humaid/i.test(micText) ? micText : null;
+  }, 180000, 'تفريغ الصوت الملتقط من مسار الميكروفون', 1000);
+  record('فهم الصوت الملتقط من داخل شوف واسمع', true, transcript.slice(0, 120));
+
+  await cdp.evaluate('(async () => { document.getElementById("stopWatchButton").click(); const marker = document.getElementById("qa-screen-marker"); if (marker) marker.remove(); if (window.__qaMic?.context) await window.__qaMic.context.close(); if (window.__qaSystemContext) await window.__qaSystemContext.close(); })()');
   const audioChatExpression = '(async () => { const response = await window.abuHumaid.sendToModel({ messages: [{ role: "user", content: "Respond naturally to the spoken greeting in this audio." }], attachments: [{ name: "voice-message.wav", kind: "audio", dataBase64: ' + JSON.stringify(audioBase64) + ' }] }); return String(response.content || ""); })()';
   const audioChatAnswer = await cdp.evaluate(audioChatExpression);
   if (!/hello|abu|humaid|أهلاً|اهلا|أبو حميد/i.test(audioChatAnswer)) throw new Error('فشل اختبار الرسائل الصوتية في المحادثة: ' + audioChatAnswer);
