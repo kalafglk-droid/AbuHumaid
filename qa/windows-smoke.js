@@ -267,6 +267,9 @@ async function main() {
     };
     window.__qaMic = { context: micContext, destination: micDestination };
 
+    document.getElementById('watchMicEnabled').checked = true;
+    document.getElementById('watchMicMute').checked = false;
+    document.getElementById('watchMicGain').value = '100';
     document.getElementById('watchButton').click();
     const wait = async (test, timeout = 30000) => {
       const end = Date.now() + timeout;
