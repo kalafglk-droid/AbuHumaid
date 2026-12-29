@@ -352,7 +352,7 @@ const MODEL_DOWNLOAD_URL = 'https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/
 const MODEL_SHA256 = '8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52';
 const MMPROJ_FILE_NAME = 'mmproj-gemma-4-E2B-it-Q8_0.gguf';
 const MMPROJ_DOWNLOAD_URL = 'https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/main/mmproj-gemma-4-E2B-it-Q8_0.gguf';
-const MMPROJ_SHA256 = '9406f99c16d68cda4f1f0552192dcc99021ea1fc6d2fd50b1dc3ccf30d04b292';
+const MMPROJ_SHA256 = '042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429';
 
 let performanceMetricsBusy = false;
 

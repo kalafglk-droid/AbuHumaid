@@ -14,7 +14,7 @@ const appPath = path.resolve(process.env.ABU_HUMAID_TEST_APP_PATH || process.arg
 const debugPort = 9222;
 const endpoint = 'http://127.0.0.1:' + debugPort;
 const expectedModelHash = '8e30dff3ac4c8434c49a7036fa15564bdbb6044e42bf04550bf1a096ad7e6a52';
-const expectedMmprojHash = '9406f99c16d68cda4f1f0552192dcc99021ea1fc6d2fd50b1dc3ccf30d04b292';
+const expectedMmprojHash = '042cc2561806cd3b5cb5efb25cab76911e3100c43cc09d854904f921924b1429';
 const report = {
   startedAt: new Date().toISOString(),
   appPath,
