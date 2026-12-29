@@ -851,6 +851,54 @@ app.whenReady().then(() => {
     return true;
   });
 
+  ipcMain.handle('conversation:export', async (_event, payload) => {
+    if (!payload || !Array.isArray(payload.messages)) {
+      throw new Error('لا توجد محادثة صالحة للتصدير.');
+    }
+    const title = String(payload.title || 'محادثة أبو حميد').trim().slice(0, 120) || 'محادثة أبو حميد';
+    const messages = payload.messages.slice(-500).map((item) => ({
+      role: item && item.role === 'user' ? 'user' : 'assistant',
+      content: String(item && item.content || '').slice(0, 20000),
+      quote: String(item && item.quote || '').slice(0, 5000),
+      createdAt: String(item && item.createdAt || ''),
+      attachments: Array.isArray(item && item.attachments)
+        ? item.attachments.slice(0, 8).map((file) => String(file && file.name || '').slice(0, 180))
+        : []
+    })).filter((item) => item.content || item.quote || item.attachments.length);
+    if (!messages.length) throw new Error('المحادثة فارغة ولا يوجد شيء لتصديره.');
+
+    const safeName = title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').slice(0, 80) || 'محادثة';
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'تصدير المحادثة',
+      defaultPath: safeName + '-' + stamp + '.md',
+      filters: [
+        { name: 'ملف Markdown', extensions: ['md'] },
+        { name: 'ملف JSON', extensions: ['json'] }
+      ]
+    });
+    if (result.canceled || !result.filePath) return { saved: false };
+
+    const document = path.extname(result.filePath).toLowerCase() === '.json'
+      ? JSON.stringify({ title, exportedAt: new Date().toISOString(), messages }, null, 2)
+      : [
+          '# ' + title,
+          '',
+          '_تصدير من أبو حميد في ' + new Date().toLocaleString('ar-JO') + '_',
+          '',
+          ...messages.flatMap((item) => [
+            '## ' + (item.role === 'user' ? 'أنت' : 'أبو حميد'),
+            '',
+            item.quote ? '> ' + item.quote.split(/\\r?\\n/).join('\\n> ') : '',
+            item.content,
+            item.attachments.length ? '**المرفقات:** ' + item.attachments.join('، ') : '',
+            ''
+          ].filter((line) => line !== undefined))
+        ].join('\\n');
+    fs.writeFileSync(result.filePath, document, 'utf8');
+    return { saved: true, filePath: result.filePath };
+  });
+
   ipcMain.handle('memory:get', () => readMemoryStore());
 
   ipcMain.handle('memory:save', (_event, input) => {
