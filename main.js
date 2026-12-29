@@ -138,7 +138,7 @@ function defaultSettings() {
       theme: 'dark', sidebarCollapsed: false,
       appBackgroundDataUrl: null, chatBackgroundDataUrl: null,
       panelOpacity: 0.92, chatOverlayOpacity: 0.84,
-      backgroundBlur: 0, gradient: 'forest', animatedBackground: false
+      backgroundBlur: 0, gradient: 'violet', animatedBackground: false
     },
     performance: { mode: 'balanced' }
   };
