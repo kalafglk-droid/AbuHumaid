@@ -367,7 +367,19 @@ async function getFileSha256(filePath) {
   return hash.digest('hex');
 }
 
+let modelDownloadPromise = null;
+
 async function ensureLocalModelFile() {
+  if (modelDownloadPromise) return modelDownloadPromise;
+  modelDownloadPromise = downloadAndVerifyLocalModel();
+  try {
+    return await modelDownloadPromise;
+  } finally {
+    modelDownloadPromise = null;
+  }
+}
+
+async function downloadAndVerifyLocalModel() {
   const modelDirectory = path.join(dataDirectory, 'models');
   ensureDirectory(modelDirectory);
   const modelPath = path.join(modelDirectory, MODEL_FILE_NAME);
@@ -384,45 +396,94 @@ async function ensureLocalModelFile() {
     if (fs.existsSync(markerPath)) fs.unlinkSync(markerPath);
   }
 
-  const temporaryPath = modelPath + '.download';
   emitModelEvent({ event: 'status', status: 'downloading', message: 'تنزيل نموذج أبو حميد المحلي لأول مرة (نحو 484MB)' });
-  try {
-    const response = await fetch(MODEL_DOWNLOAD_URL, { redirect: 'follow' });
-    if (!response.ok || !response.body) throw new Error('تعذر تنزيل النموذج من المصدر.');
-    const total = Number(response.headers.get('content-length') || 0);
+  const attempts = 2;
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const temporaryPath = modelPath + '.' + randomUUID() + '.download';
+    let response;
     let downloaded = 0;
-    let lastReported = 0;
-    const hash = createHash('sha256');
-    const meter = new Transform({
-      transform(chunk, _encoding, callback) {
-        downloaded += chunk.length;
-        hash.update(chunk);
-        const now = Date.now();
-        if (now - lastReported > 250) {
-          lastReported = now;
-          emitModelEvent({
-            event: 'download',
-            downloaded,
-            total,
-            percent: total ? Math.min(100, Math.floor(downloaded * 100 / total)) : null
-          });
-        }
-        callback(null, chunk);
+    try {
+      const url = new URL(MODEL_DOWNLOAD_URL);
+      if (attempt > 1) url.searchParams.set('download', 'true');
+      response = await fetch(url, {
+        redirect: 'follow',
+        headers: { 'Cache-Control': 'no-cache' },
+        signal: AbortSignal.timeout(30 * 60 * 1000)
+      });
+      const contentLengthHeader = response.headers.get('content-length');
+      const expectedLength = contentLengthHeader ? Number(contentLengthHeader) : 0;
+      const contentType = response.headers.get('content-type') || '';
+      const finalUrl = response.url || String(url);
+      if (response.status !== 200 || !response.body) {
+        throw new Error('مصدر النموذج أعاد HTTP ' + response.status + ' (' + finalUrl.slice(0, 240) + ').');
       }
-    });
-    await pipeline(Readable.fromWeb(response.body), meter, fs.createWriteStream(temporaryPath));
-    const actualHash = hash.digest('hex');
-    if (actualHash !== MODEL_SHA256) {
-      throw new Error('فشل التحقق من سلامة النموذج بعد التنزيل (SHA-256 غير مطابق).');
+      if (contentLengthHeader && (!Number.isFinite(expectedLength) || expectedLength <= 0)) {
+        throw new Error('رأس Content-Length غير صالح من مصدر النموذج.');
+      }
+      if (/text\/html|application\/json/i.test(contentType)) {
+        throw new Error('مصدر النموذج أعاد نوع محتوى غير متوقع: ' + contentType.slice(0, 100));
+      }
+
+      let lastReported = 0;
+      const hash = createHash('sha256');
+      const meter = new Transform({
+        transform(chunk, _encoding, callback) {
+          downloaded += chunk.length;
+          hash.update(chunk);
+          const now = Date.now();
+          if (now - lastReported > 250) {
+            lastReported = now;
+            emitModelEvent({
+              event: 'download',
+              downloaded,
+              total: expectedLength,
+              percent: expectedLength ? Math.min(100, Math.floor(downloaded * 100 / expectedLength)) : null
+            });
+          }
+          callback(null, chunk);
+        }
+      });
+      await pipeline(Readable.fromWeb(response.body), meter, fs.createWriteStream(temporaryPath, { flags: 'wx' }));
+      const actualHash = hash.digest('hex');
+      const receivedLength = fs.statSync(temporaryPath).size;
+      if (expectedLength && receivedLength !== expectedLength) {
+        throw new Error('اكتمل الاتصال بحجم غير مطابق: وصل ' + receivedLength + ' بايت من أصل ' + expectedLength + '.');
+      }
+      if (receivedLength < 400 * 1024 * 1024) {
+        throw new Error('حجم ملف النموذج أصغر من المتوقع: ' + receivedLength + ' بايت.');
+      }
+      if (actualHash !== MODEL_SHA256) {
+        throw new Error(
+          'فشل التحقق من سلامة النموذج (SHA-256 غير مطابق). الحجم: ' + receivedLength +
+          ' بايت، البصمة المستلمة: ' + actualHash +
+          '، نوع المحتوى: ' + (contentType || 'غير محدد') +
+          '، المصدر النهائي: ' + finalUrl.slice(0, 240)
+        );
+      }
+      fs.renameSync(temporaryPath, modelPath);
+      fs.writeFileSync(markerPath, MODEL_SHA256, 'utf8');
+      emitModelEvent({ event: 'download', downloaded: receivedLength, total: receivedLength, percent: 100 });
+      return modelPath;
+    } catch (error) {
+      lastError = error;
+      try { if (fs.existsSync(temporaryPath)) fs.unlinkSync(temporaryPath); } catch {}
+      const diagnostic = String(error?.message || error).slice(0, 1200);
+      try {
+        fs.appendFileSync(
+          path.join(dataDirectory, 'logs', 'model-download.log'),
+          '[' + new Date().toISOString() + '] attempt ' + attempt + '/' + attempts +
+          '; bytes=' + downloaded + '; error=' + diagnostic + '\n',
+          'utf8'
+        );
+      } catch {}
+      if (attempt < attempts) {
+        emitModelEvent({ event: 'status', status: 'retrying', message: 'تعذر التحقق من التنزيل. أعيد المحاولة مرة واحدة.' });
+        await waitFor(1200);
+      }
     }
-    fs.renameSync(temporaryPath, modelPath);
-    fs.writeFileSync(markerPath, MODEL_SHA256, 'utf8');
-    emitModelEvent({ event: 'download', downloaded, total: total || downloaded, percent: 100 });
-    return modelPath;
-  } catch (error) {
-    try { if (fs.existsSync(temporaryPath)) fs.unlinkSync(temporaryPath); } catch {}
-    throw error;
   }
+  throw lastError || new Error('تعذر تنزيل نموذج أبو حميد والتحقق منه.');
 }
 
 async function isModelEndpointReady(baseUrl) {
