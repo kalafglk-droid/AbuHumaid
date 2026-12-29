@@ -55,11 +55,11 @@
           <div class="welcome" id="welcome">
             <div class="welcome-symbol">أ</div>
             <h1>أنا أبو حميد</h1>
-            <p>احكِ معي بشكل طبيعي. أول رسالة تشغّل النموذج المحلي وتجهّزه على جهازك. وللمحادثة الصوتية فعّل النداء ثم قل «أبو حميد».</p>
+            <p>احكِ معي بشكل طبيعي. أول رسالة تشغّل النموذج وتجهّزه على جهازك. وللمحادثة الصوتية فعّل النداء ثم قل «أبو حميد».</p>
             <div class="welcome-hints">
-              <div><span>◌</span><strong>محادثة محلية</strong><small>سجلّك يبقى على جهازك</small></div>
+              <div><span>◌</span><strong>محادثة ذكية</strong><small>سجلّك يبقى على جهازك</small></div>
               <div><span>⌁</span><strong>صوت ومرفقات</strong><small>إدخال صوتي وملفات عند الحاجة</small></div>
-              <div><span>◇</span><strong>نموذجك أنت</strong><small>اتصال بخادم محلي فقط</small></div>
+              <div><span>◇</span><strong>نموذجك أنت</strong><small>محادثة ذكية</small></div>
             </div>
           </div>
         </div>
@@ -86,7 +86,7 @@
           </div>
           <div class="composer-caption">
             <span>Enter للإرسال · Shift + Enter لسطر جديد</span>
-            <span id="dataLocation">يتم حفظ المحادثات محلياً</span>
+            <span id="dataLocation"></span>
           </div>
         </div>
       </footer>
@@ -106,23 +106,23 @@
   <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <section class="settings-dialog">
       <header class="settings-header">
-        <div><h2 id="settingsTitle">إعدادات أبو حميد</h2><p>إعداد اتصال النموذج والصوت المحلي</p></div>
+        <div><h2 id="settingsTitle">إعدادات أبو حميد</h2><p>إعدادات النموذج والصوت</p></div>
         <button class="icon-button" id="closeSettingsButton" aria-label="إغلاق">×</button>
       </header>
       <div class="settings-body">
         <section class="settings-section">
-          <h3>النموذج المحلي</h3>
-          <label for="modelUrlInput">عنوان الخادم المحلي</label>
+          <h3>النموذج</h3>
+          <label for="modelUrlInput">عنوان الخادم</label>
           <input id="modelUrlInput" type="url" spellcheck="false" placeholder="http://127.0.0.1:1234/v1">
           <label for="modelNameInput">اسم النموذج لدى الخادم</label>
           <input id="modelNameInput" type="text" spellcheck="false" placeholder="AbuHumaid">
-          <p class="settings-help">اترك القيم الافتراضية لاستخدام النموذج المدمج. يُنزّل ملف Qwen3 المحلي (نحو 484MB) عند أول رسالة فقط، وبعدها يعمل دون إنترنت. يمكنك إدخال خادم محلي آخر إذا كان يعمل على هذا الجهاز.</p>
-          <p class="settings-help">النموذج المدمج نصي. إذا أردت تحليل الصور والشاشة، شغّل خادم نموذج رؤية محلياً متوافقاً مع OpenAI API، ثم أدخل عنوانه أدناه.</p>
+          <p class="settings-help">اترك القيم الافتراضية لاستخدام النموذج المدمج. يُنزّل ملف Qwen3 (نحو 484MB) عند أول رسالة فقط، وبعدها يعمل دون إنترنت. يمكنك إدخال خادم محلي آخر إذا كان يعمل على هذا الجهاز.</p>
+          <p class="settings-help">النموذج المدمج نصي. إذا أردت تحليل الصور والشاشة، شغّل خادم نموذج رؤية متوافقاً مع OpenAI API، ثم أدخل عنوانه أدناه.</p>
           <label for="visionUrlInput">عنوان خادم نموذج الرؤية (اختياري)</label>
           <input id="visionUrlInput" type="url" spellcheck="false" placeholder="http://127.0.0.1:1235/v1">
           <label for="visionNameInput">اسم نموذج الرؤية لدى الخادم</label>
           <input id="visionNameInput" type="text" spellcheck="false" placeholder="local-vision-model">
-          <p class="settings-help">يجب أن يكون الخادم على نفس الجهاز. لا يقوم أبو حميد بتنزيل نموذج الرؤية تلقائياً، ولا يرسل اللقطات إلى الإنترنت.</p>
+          <p class="settings-help">لا يقوم أبو حميد بتنزيل نموذج الرؤية تلقائياً.</p>
         </section>
         <section class="settings-section">
           <h3>إدارة موارد الجهاز</h3>
@@ -184,7 +184,7 @@
             <div><input id="backgroundBlurInput" type="range" min="0" max="20" step="1"><output id="backgroundBlurValue">0px</output></div>
           </div>
           <label class="check-row"><input id="animatedBackgroundInput" type="checkbox"><span>تحريك الخلفيات ببطء</span></label>
-          <p class="settings-help">يمكنك وضع صورة مختلفة للتطبيق والمحادثة، مع تغيير التدرج والشفافية والضبابية. تُحفظ الصور والإعدادات محلياً على جهازك.</p>
+          <p class="settings-help">يمكنك وضع صورة مختلفة للتطبيق والمحادثة، مع تغيير التدرج والشفافية والضبابية. تُحفظ الصور والإعدادات على جهازك.</p>
         </section>
         <section class="settings-section">
           <h3>حول</h3>
@@ -197,7 +197,7 @@
         <section class="settings-section">
           <h3>التخزين</h3>
           <p class="storage-location" id="settingsDataLocation">جارٍ تحديد مجلد البيانات...</p>
-          <p class="settings-help">يحاول أبو حميد حفظ المحادثات والإعدادات والنماذج في D:\\AbuHumaidData.</p>
+          <p class="settings-help">مسار حفظ بيانات التطبيق.</p>
         </section>
       </div>
       <footer class="settings-footer">
