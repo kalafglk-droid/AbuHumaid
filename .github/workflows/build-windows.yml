@@ -116,6 +116,7 @@ jobs:
             "tag_name=$tag" >> $env:GITHUB_OUTPUT
             Write-Host "Release $tag will be created after the successful build."
           }
+          exit 0
 
       - name: Publish GitHub Release
         if: github.ref == 'refs/heads/main' && steps.release-check.outputs.publish == 'true'
