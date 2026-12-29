@@ -365,7 +365,7 @@ async function main() {
   }
   if (parseFloat(audioCapture.systemLevel) <= 0) throw new Error('مسار صوت الكمبيوتر لم يلتقط إشارة صوتية فعلية.');
   record('التقاط صوت الكمبيوتر أثناء مشاركة الشاشة', true,
-    audioCapture.systemStatus + '، مستوى الإشارة ' + audioCapture.systemLevel + '، مسار Windows الأصلي: ' + audioCapture.nativeSystemTrackCount);
+    audioCapture.systemStatus + '، مستوى الإشارة ' + audioCapture.systemLevel + '، مسار Windows الأصلي: ' + watchSetup.nativeSystemTrackCount);
 
   await cdp.evaluate('document.getElementById("analyzeRecentAudioButton").click()');
   const transcript = await waitUntil(async () => {
