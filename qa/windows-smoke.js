@@ -1,0 +1,243 @@
+'use strict';
+
+// Packaged Windows integration smoke test. Uses Chromium's built-in CDP endpoint,
+// so the project does not need an extra automation dependency.
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+const root = process.cwd();
+const artifacts = path.join(root, 'qa-artifacts');
+const dataDirectory = path.join(artifacts, 'app-data');
+const appPath = path.resolve(process.env.ABU_HUMAID_TEST_APP_PATH || process.argv[2] || '');
+const debugPort = 9222;
+const endpoint = 'http://127.0.0.1:' + debugPort;
+const expectedModelHash = 'cd47557a67d8e7f2891d98b5e1dbf2988544569fdf4f1bdb30e92b71aa61b548';
+const report = {
+  startedAt: new Date().toISOString(),
+  appPath,
+  checks: [],
+  turns: [],
+  passed: false
+};
+
+let appProcess = null;
+let cdp = null;
+let stdoutFd = null;
+let stderrFd = null;
+
+function record(name, passed, details = '') {
+  report.checks.push({ name, passed: Boolean(passed), details: String(details || '') });
+  process.stdout.write((passed ? 'PASS ' : 'FAIL ') + name + (details ? ': ' + details : '') + '\n');
+  if (!passed) throw new Error(name + ': ' + details);
+}
+
+async function pause(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitUntil(fn, timeoutMs, description, intervalMs = 500) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError = null;
+  while (Date.now() < deadline) {
+    if (appProcess && appProcess.exitCode !== null) {
+      throw new Error('توقف التطبيق أثناء ' + description + ' برمز ' + appProcess.exitCode);
+    }
+    try {
+      const result = await fn();
+      if (result) return result;
+    } catch (error) {
+      lastError = error;
+    }
+    await pause(intervalMs);
+  }
+  throw new Error('انتهت مهلة ' + description + (lastError ? ': ' + lastError.message : ''));
+}
+
+class DevToolsClient {
+  constructor(socket) {
+    this.socket = socket;
+    this.nextId = 0;
+    this.pending = new Map();
+    socket.addEventListener('message', (event) => {
+      let message;
+      try { message = JSON.parse(String(event.data)); } catch { return; }
+      if (!message.id || !this.pending.has(message.id)) return;
+      const pending = this.pending.get(message.id);
+      this.pending.delete(message.id);
+      clearTimeout(pending.timer);
+      if (message.error) pending.reject(new Error(message.error.message || 'CDP command failed'));
+      else pending.resolve(message.result || {});
+    });
+    socket.addEventListener('close', () => {
+      for (const pending of this.pending.values()) {
+        clearTimeout(pending.timer);
+        pending.reject(new Error('انقطع اتصال أدوات فحص الواجهة.'));
+      }
+      this.pending.clear();
+    });
+  }
+
+  static async connect(url) {
+    const socket = new WebSocket(url);
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('انتهت مهلة اتصال أدوات فحص الواجهة.')), 15000);
+      socket.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
+      socket.addEventListener('error', () => { clearTimeout(timer); reject(new Error('تعذر فتح اتصال أدوات فحص الواجهة.')); }, { once: true });
+    });
+    return new DevToolsClient(socket);
+  }
+
+  send(method, params = {}) {
+    const id = ++this.nextId;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error('انتهت مهلة أمر المتصفح: ' + method));
+      }, 20000);
+      this.pending.set(id, { resolve, reject, timer });
+      this.socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async evaluate(expression) {
+    const result = await this.send('Runtime.evaluate', {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+      userGesture: true
+    });
+    if (result.exceptionDetails) {
+      throw new Error(result.exceptionDetails.text || 'فشل تنفيذ فحص داخل الواجهة.');
+    }
+    return result.result ? result.result.value : undefined;
+  }
+
+  close() {
+    try { this.socket.close(); } catch {}
+  }
+}
+
+async function getPageTarget() {
+  const response = await fetch(endpoint + '/json/list', { signal: AbortSignal.timeout(3000) });
+  if (!response.ok) return null;
+  const targets = await response.json();
+  return targets.find((item) => item.type === 'page' && item.webSocketDebuggerUrl) || null;
+}
+
+async function captureScreenshot(name) {
+  if (!cdp) return;
+  const result = await cdp.send('Page.captureScreenshot', {
+    format: 'png',
+    captureBeyondViewport: false
+  });
+  fs.writeFileSync(path.join(artifacts, name), Buffer.from(result.data, 'base64'));
+}
+
+async function assistantMessages() {
+  return cdp.evaluate(
+    'Array.from(document.querySelectorAll(".message-row.assistant .message-content")).map((node) => node.innerText.trim())'
+  );
+}
+
+async function sendTurn(prompt, label) {
+  const before = (await assistantMessages()).length;
+  const expression = `(() => {
+    const input = document.getElementById('promptInput');
+    const button = document.getElementById('sendButton');
+    if (!input || !button) throw new Error('تعذر العثور على صندوق الكتابة أو زر الإرسال.');
+    input.value = ${JSON.stringify(prompt)};
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    button.click();
+    return true;
+  })()`;
+  await cdp.evaluate(expression);
+
+  const messages = await waitUntil(async () => {
+    const current = await assistantMessages();
+    return current.length > before ? current : null;
+  }, 360000, 'رد النموذج على: ' + label, 1000);
+
+  const answer = messages[messages.length - 1] || '';
+  report.turns.push({ label, prompt, answer, at: new Date().toISOString() });
+  if (!answer) throw new Error('وصل رد فارغ من النموذج في اختبار: ' + label);
+  if (/فشل الطلب في مرحلة:|تعذر إكمال طلب أبو حميد|لم أستطع الوصول إلى النموذج|لا أستطيع الوصول إلى النموذج|Error invoking remote method/i.test(answer)) {
+    throw new Error('ظهر خطأ داخل فقاعة الرد في اختبار ' + label + ': ' + answer);
+  }
+  await captureScreenshot('chat-' + report.turns.length + '.png');
+  record('رد المحادثة: ' + label, true, answer.slice(0, 180));
+}
+
+async function main() {
+  fs.mkdirSync(artifacts, { recursive: true });
+  fs.mkdirSync(dataDirectory, { recursive: true });
+  if (!appPath || !fs.existsSync(appPath)) throw new Error('ملف تطبيق Windows المعبأ غير موجود: ' + appPath);
+
+  stdoutFd = fs.openSync(path.join(artifacts, 'electron-stdout.log'), 'w');
+  stderrFd = fs.openSync(path.join(artifacts, 'electron-stderr.log'), 'w');
+  const env = {
+    ...process.env,
+    ABU_HUMAID_DATA_DIR: dataDirectory
+  };
+  appProcess = spawn(appPath, [
+    '--remote-debugging-port=' + debugPort,
+    '--remote-allow-origins=*',
+    '--user-data-dir=' + path.join(artifacts, 'electron-profile'),
+    '--disable-gpu'
+  ], {
+    env,
+    windowsHide: false,
+    stdio: ['ignore', stdoutFd, stderrFd]
+  });
+
+  const target = await waitUntil(getPageTarget, 90000, 'تشغيل واجهة أبو حميد');
+  cdp = await DevToolsClient.connect(target.webSocketDebuggerUrl);
+  await cdp.send('Runtime.enable');
+  await cdp.send('Page.enable');
+  const ready = await waitUntil(
+    () => cdp.evaluate('Boolean(document.getElementById("promptInput") && document.getElementById("sendButton"))'),
+    60000,
+    'تحميل عناصر الواجهة'
+  );
+  record('تشغيل تطبيق Windows والواجهة', ready, target.url || 'واجهة Electron جاهزة');
+  await captureScreenshot('home.png');
+
+  await sendTurn('قل مرحباً باختصار.', 'الرسالة الأولى');
+  const modelPath = path.join(dataDirectory, 'models', 'Qwen3-0.6B-Q4_K_M.gguf');
+  const markerPath = modelPath + '.sha256';
+  record('تنزيل النموذج تلقائياً', fs.existsSync(modelPath), fs.existsSync(modelPath) ? fs.statSync(modelPath).size + ' bytes' : 'ملف النموذج غير موجود');
+  record('سلامة النموذج', fs.existsSync(markerPath) && fs.readFileSync(markerPath, 'utf8').trim() === expectedModelHash, 'SHA-256 marker');
+
+  await sendTurn('كم يساوي 2 + 2؟ أجب باختصار.', 'الرسالة الثانية دون إعادة تشغيل التطبيق');
+  report.modelBytes = fs.existsSync(modelPath) ? fs.statSync(modelPath).size : 0;
+  report.modelSha256Marker = fs.existsSync(markerPath) ? fs.readFileSync(markerPath, 'utf8').trim() : null;
+  record('استمرار المحادثة', report.turns.length === 2, 'وصل ردّان في الجلسة نفسها');
+  report.passed = true;
+}
+
+main().catch(async (error) => {
+  report.error = String(error?.stack || error);
+  process.stderr.write('WINDOWS QA FAILED: ' + report.error + '\n');
+  try { if (cdp) await captureScreenshot('failure.png'); } catch {}
+  try {
+    const logPath = path.join(dataDirectory, 'logs', 'model-chat.log');
+    if (fs.existsSync(logPath)) fs.copyFileSync(logPath, path.join(artifacts, 'model-chat.log'));
+  } catch {}
+  try {
+    const logPath = path.join(dataDirectory, 'logs', 'model-download.log');
+    if (fs.existsSync(logPath)) fs.copyFileSync(logPath, path.join(artifacts, 'model-download.log'));
+  } catch {}
+  process.exitCode = 1;
+}).finally(async () => {
+  report.finishedAt = new Date().toISOString();
+  try { fs.writeFileSync(path.join(artifacts, 'report.json'), JSON.stringify(report, null, 2) + '\n', 'utf8'); } catch {}
+  try { if (cdp) cdp.close(); } catch {}
+  if (appProcess && appProcess.pid) {
+    try {
+      const killer = spawn('taskkill.exe', ['/PID', String(appProcess.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+      await new Promise((resolve) => killer.once('exit', resolve));
+    } catch { try { appProcess.kill(); } catch {} }
+  }
+  try { if (stdoutFd !== null) fs.closeSync(stdoutFd); } catch {}
+  try { if (stderrFd !== null) fs.closeSync(stderrFd); } catch {}
+});
