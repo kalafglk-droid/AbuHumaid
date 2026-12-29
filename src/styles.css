@@ -704,3 +704,28 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 @media (prefers-reduced-motion: reduce) {
   .app-shell::after { animation: none; }
 }
+
+
+/* Visible star field: keep stars above the chat tint, but below messages. */
+.chat-area::before {
+  background-image:
+    radial-gradient(1.6px 1.6px at 24px 32px, rgba(255,255,255,.88) 98%, transparent),
+    radial-gradient(1.2px 1.2px at 112px 76px, rgba(220,205,255,.82) 98%, transparent),
+    radial-gradient(1.8px 1.8px at 188px 144px, rgba(255,255,255,.78) 98%, transparent),
+    radial-gradient(1.1px 1.1px at 62px 166px, rgba(220,205,255,.8) 98%, transparent),
+    linear-gradient(rgba(var(--chat-overlay-color),var(--chat-overlay-opacity)), rgba(var(--chat-overlay-color),var(--chat-overlay-opacity))),
+    var(--chat-bg-gradient),
+    var(--chat-bg-image);
+  background-size: 220px 190px, 220px 190px, 220px 190px, 220px 190px, cover, cover, cover;
+  background-repeat: repeat, repeat, repeat, repeat, no-repeat, no-repeat, no-repeat;
+}
+:root[data-theme="light"] .chat-area::before {
+  background-image:
+    radial-gradient(1.5px 1.5px at 24px 32px, rgba(85,65,120,.55) 98%, transparent),
+    radial-gradient(1.2px 1.2px at 112px 76px, rgba(100,78,140,.48) 98%, transparent),
+    radial-gradient(1.7px 1.7px at 188px 144px, rgba(85,65,120,.45) 98%, transparent),
+    radial-gradient(1.1px 1.1px at 62px 166px, rgba(100,78,140,.5) 98%, transparent),
+    linear-gradient(rgba(var(--chat-overlay-color),var(--chat-overlay-opacity)), rgba(var(--chat-overlay-color),var(--chat-overlay-opacity))),
+    var(--chat-bg-gradient),
+    var(--chat-bg-image);
+}
