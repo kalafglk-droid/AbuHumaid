@@ -13,7 +13,7 @@ const profileDirectory = path.join(process.env.RUNNER_TEMP || root, 'abu-humaid-
 const appPath = path.resolve(process.env.ABU_HUMAID_TEST_APP_PATH || process.argv[2] || '');
 const debugPort = 9222;
 const endpoint = 'http://127.0.0.1:' + debugPort;
-const expectedModelHash = 'cd47557a67d7e8f2891d98b5e1dbf2988544569fdf4f1bdb30e92b71aa61b548';
+const expectedModelHash = 'd2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5';
 const report = {
   startedAt: new Date().toISOString(),
   appPath,
@@ -211,15 +211,20 @@ async function main() {
   await captureScreenshot('home.png');
 
   await sendTurn('كم يساوي 2 + 2؟ أجب بالرقم فقط.', 'اختبار الحساب', (answer) => /(^|\D)4(\D|$)|أربعة/.test(answer));
-  const modelPath = path.join(dataDirectory, 'models', 'Qwen3-0.6B-Q4_K_M.gguf');
+  const modelPath = path.join(dataDirectory, 'models', 'Qwen3-1.7B-Q4_K_M.gguf');
   const markerPath = modelPath + '.sha256';
   record('تنزيل النموذج تلقائياً', fs.existsSync(modelPath), fs.existsSync(modelPath) ? fs.statSync(modelPath).size + ' bytes' : 'ملف النموذج غير موجود');
   record('سلامة النموذج', fs.existsSync(markerPath) && fs.readFileSync(markerPath, 'utf8').trim() === expectedModelHash, 'SHA-256 marker');
 
   await sendTurn('ما عاصمة الأردن؟ أجب باسم المدينة فقط.', 'اختبار السؤال الثاني دون إعادة تشغيل التطبيق', (answer, previous) => /عمان|عمّان|amman/i.test(answer) && answer !== previous[0]);
+  await sendTurn('كيف حالك؟', 'اختبار التحية والرد الطبيعي', (answer, previous) =>
+    !/إذا كنت ترغب في الحديث|لا تتردد في مشاركة أشياء جديدة|أنت بحاجة لحديث عادي/.test(answer) &&
+    answer.length >= 3 &&
+    !previous.includes(answer)
+  );
   report.modelBytes = fs.existsSync(modelPath) ? fs.statSync(modelPath).size : 0;
   report.modelSha256Marker = fs.existsSync(markerPath) ? fs.readFileSync(markerPath, 'utf8').trim() : null;
-  record('استمرار المحادثة بفهم سؤالين مختلفين', report.turns.length === 2 && report.turns[0].answer !== report.turns[1].answer, 'وصل ردّان مختلفان وصحيحان في الجلسة نفسها');
+  record('استمرار المحادثة دون تكرار الردود', report.turns.length === 3 && new Set(report.turns.map((turn) => turn.answer)).size === 3, 'وصلت ثلاثة ردود مختلفة لثلاثة طلبات متنوعة في الجلسة نفسها');
   report.passed = true;
 }
 

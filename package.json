@@ -1,6 +1,6 @@
 {
   "name": "abu-humaid",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "description": "Local-first Arabic desktop assistant",
   "private": true,
   "main": "main.js",
