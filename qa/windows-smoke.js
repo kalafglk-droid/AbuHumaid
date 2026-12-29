@@ -9,6 +9,7 @@ const { spawn } = require('node:child_process');
 const root = process.cwd();
 const artifacts = path.join(root, 'qa-artifacts');
 const dataDirectory = path.join(process.env.RUNNER_TEMP || root, 'abu-humaid-windows-qa-data');
+const profileDirectory = path.join(process.env.RUNNER_TEMP || root, 'abu-humaid-windows-qa-profile');
 const appPath = path.resolve(process.env.ABU_HUMAID_TEST_APP_PATH || process.argv[2] || '');
 const debugPort = 9222;
 const endpoint = 'http://127.0.0.1:' + debugPort;
@@ -140,7 +141,7 @@ async function assistantMessages() {
   );
 }
 
-async function sendTurn(prompt, label) {
+async function sendTurn(prompt, label, validator = null) {
   const before = (await assistantMessages()).length;
   const expression = `(() => {
     const input = document.getElementById('promptInput');
@@ -161,6 +162,10 @@ async function sendTurn(prompt, label) {
   const answer = messages[messages.length - 1] || '';
   report.turns.push({ label, prompt, answer, at: new Date().toISOString() });
   if (!answer) throw new Error('وصل رد فارغ من النموذج في اختبار: ' + label);
+  if (validator) {
+    const validation = validator(answer, messages.slice(0, -1));
+    if (validation !== true) throw new Error('رد النموذج لم يجتز اختبار ' + label + ': ' + String(validation || answer));
+  }
   if (/فشل الطلب في مرحلة:|تعذر إكمال طلب أبو حميد|لم أستطع الوصول إلى النموذج|لا أستطيع الوصول إلى النموذج|Error invoking remote method/i.test(answer)) {
     throw new Error('ظهر خطأ داخل فقاعة الرد في اختبار ' + label + ': ' + answer);
   }
@@ -171,7 +176,9 @@ async function sendTurn(prompt, label) {
 async function main() {
   fs.mkdirSync(artifacts, { recursive: true });
   fs.rmSync(dataDirectory, { recursive: true, force: true });
+  fs.rmSync(profileDirectory, { recursive: true, force: true });
   fs.mkdirSync(dataDirectory, { recursive: true });
+  fs.mkdirSync(profileDirectory, { recursive: true });
   if (!appPath || !fs.existsSync(appPath)) throw new Error('ملف تطبيق Windows المعبأ غير موجود: ' + appPath);
 
   stdoutFd = fs.openSync(path.join(artifacts, 'electron-stdout.log'), 'w');
@@ -183,7 +190,7 @@ async function main() {
   appProcess = spawn(appPath, [
     '--remote-debugging-port=' + debugPort,
     '--remote-allow-origins=*',
-    '--user-data-dir=' + path.join(artifacts, 'electron-profile'),
+    '--user-data-dir=' + profileDirectory,
     '--disable-gpu'
   ], {
     env,
@@ -203,16 +210,16 @@ async function main() {
   record('تشغيل تطبيق Windows والواجهة', ready, target.url || 'واجهة Electron جاهزة');
   await captureScreenshot('home.png');
 
-  await sendTurn('قل مرحباً باختصار.', 'الرسالة الأولى');
+  await sendTurn('كم يساوي 2 + 2؟ أجب بالرقم فقط.', 'اختبار الحساب', (answer) => /(^|\\D)4(\\D|$)|أربعة/.test(answer));
   const modelPath = path.join(dataDirectory, 'models', 'Qwen3-0.6B-Q4_K_M.gguf');
   const markerPath = modelPath + '.sha256';
   record('تنزيل النموذج تلقائياً', fs.existsSync(modelPath), fs.existsSync(modelPath) ? fs.statSync(modelPath).size + ' bytes' : 'ملف النموذج غير موجود');
   record('سلامة النموذج', fs.existsSync(markerPath) && fs.readFileSync(markerPath, 'utf8').trim() === expectedModelHash, 'SHA-256 marker');
 
-  await sendTurn('كم يساوي 2 + 2؟ أجب باختصار.', 'الرسالة الثانية دون إعادة تشغيل التطبيق');
+  await sendTurn('ما عاصمة الأردن؟ أجب باسم المدينة فقط.', 'اختبار السؤال الثاني دون إعادة تشغيل التطبيق', (answer, previous) => /عمان|عمّان|amman/i.test(answer) && answer !== previous[0]);
   report.modelBytes = fs.existsSync(modelPath) ? fs.statSync(modelPath).size : 0;
   report.modelSha256Marker = fs.existsSync(markerPath) ? fs.readFileSync(markerPath, 'utf8').trim() : null;
-  record('استمرار المحادثة', report.turns.length === 2, 'وصل ردّان في الجلسة نفسها');
+  record('استمرار المحادثة بفهم سؤالين مختلفين', report.turns.length === 2 && report.turns[0].answer !== report.turns[1].answer, 'وصل ردّان مختلفان وصحيحان في الجلسة نفسها');
   report.passed = true;
 }
 
