@@ -210,7 +210,7 @@ async function main() {
   record('تشغيل تطبيق Windows والواجهة', ready, target.url || 'واجهة Electron جاهزة');
   await captureScreenshot('home.png');
 
-  await sendTurn('كم يساوي 2 + 2؟ أجب بالرقم فقط.', 'اختبار الحساب', (answer) => /(^|\\D)4(\\D|$)|أربعة/.test(answer));
+  await sendTurn('كم يساوي 2 + 2؟ أجب بالرقم فقط.', 'اختبار الحساب', (answer) => /(^|\D)4(\D|$)|أربعة/.test(answer));
   const modelPath = path.join(dataDirectory, 'models', 'Qwen3-0.6B-Q4_K_M.gguf');
   const markerPath = modelPath + '.sha256';
   record('تنزيل النموذج تلقائياً', fs.existsSync(modelPath), fs.existsSync(modelPath) ? fs.statSync(modelPath).size + ' bytes' : 'ملف النموذج غير موجود');
