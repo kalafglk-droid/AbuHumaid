@@ -362,6 +362,15 @@ async function handleVoiceEvent(payload) {
     updateVoiceUi('تفضل، أنا معك');
     return;
   }
+  if (payload.event === 'utterance_audio') {
+    const audioBase64 = String(payload.audio_base64 || '').trim();
+    if (!audioBase64 || state.busy) return;
+    await window.abuHumaid.controlVoice('pause');
+    updateVoiceUi('أبو حميد يستمع إلى رسالتك الصوتية...');
+    $('promptInput').value = '';
+    await sendMessage({ voice: true, audioBase64 });
+    return;
+  }
   if (payload.event === 'utterance') {
     const utterance = String(payload.text || '').trim();
     if (!utterance || state.busy) return;
@@ -407,7 +416,8 @@ function speak(text, options = {}) {
 async function sendMessage(options = {}) {
   if (state.busy) return;
   const voiceInput = Boolean(options.voice);
-  const text = $('promptInput').value.trim();
+  const audioBase64 = typeof options.audioBase64 === 'string' ? options.audioBase64 : '';
+  const text = $('promptInput').value.trim() || (audioBase64 ? 'استمع إلى رسالتي الصوتية وأجبني. تجاهل عبارة أبو حميد في بداية التسجيل إن ظهرت.' : '');
   if (!text && !state.attachments.length) return;
   let thread = activeThread();
   if (!thread) {
@@ -415,7 +425,9 @@ async function sendMessage(options = {}) {
     thread = activeThread();
   }
   const attachmentsForRequest = state.attachments.filter((item) => item.kind === 'image' || item.kind === 'text');
+  if (audioBase64) attachmentsForRequest.push({ name: 'voice-message.wav', kind: 'audio', dataBase64: audioBase64 });
   const visibleAttachments = state.attachments.map((item) => ({ name: item.name, kind: item.kind }));
+  if (audioBase64) visibleAttachments.push({ name: 'رسالة صوتية', kind: 'audio' });
   const message = {
     id: makeId(), role: 'user', content: text, quote: state.quoteContext,
     attachments: visibleAttachments, createdAt: new Date().toISOString()

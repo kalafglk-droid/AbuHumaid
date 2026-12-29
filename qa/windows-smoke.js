@@ -239,7 +239,12 @@ async function main() {
   const audioExpression = '(async () => { const binary = atob(' + JSON.stringify(audioBase64) + '); const bytes = new Uint8Array(binary.length); for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i); const result = await window.abuHumaid.transcribeAudio(bytes); return String(result.text || ""); })()';
   const audioAnswer = await cdp.evaluate(audioExpression);
   if (!/hello|abu|humaid/i.test(audioAnswer)) throw new Error('فشل اختبار فهم الصوت: ' + audioAnswer);
-  record('فهم صوت عبر النموذج نفسه', true, audioAnswer.slice(0, 120));
+  record('فهم صوت عبر واجهة تحليل الصوت', true, audioAnswer.slice(0, 120));
+
+  const audioChatExpression = '(async () => { const response = await window.abuHumaid.sendToModel({ messages: [{ role: "user", content: "Transcribe the spoken English words in this audio. Return only the words." }], attachments: [{ name: "voice-message.wav", kind: "audio", dataBase64: ' + JSON.stringify(audioBase64) + ' }] }); return String(response.content || ""); })()';
+  const audioChatAnswer = await cdp.evaluate(audioChatExpression);
+  if (!/hello|abu|humaid/i.test(audioChatAnswer)) throw new Error('فشل اختبار الرسائل الصوتية في المحادثة: ' + audioChatAnswer);
+  record('المحادثة الصوتية بالنموذج نفسه', true, audioChatAnswer.slice(0, 120));
   report.modelBytes = fs.existsSync(modelPath) ? fs.statSync(modelPath).size : 0;
   report.modelSha256Marker = fs.existsSync(markerPath) ? fs.readFileSync(markerPath, 'utf8').trim() : null;
   report.mmprojBytes = fs.existsSync(mmprojPath) ? fs.statSync(mmprojPath).size : 0;

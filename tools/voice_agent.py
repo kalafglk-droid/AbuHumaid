@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import base64
+import io
 import json
+from collections import deque
 import os
 import queue
 import re
@@ -25,6 +28,19 @@ def emit(event: str, **payload: object) -> None:
     message = {"event": event, **payload}
     sys.stdout.write(json.dumps(message, ensure_ascii=False) + "\n")
     sys.stdout.flush()
+
+
+def encode_wav_base64(pcm_chunks: list[bytes]) -> str:
+    pcm_data = b"".join(pcm_chunks)
+    if not pcm_data:
+        return ""
+    output = io.BytesIO()
+    with wave.open(output, "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(SAMPLE_RATE)
+        wav_file.writeframes(pcm_data)
+    return base64.b64encode(output.getvalue()).decode("ascii")
 
 
 def lower_process_priority() -> None:
@@ -189,6 +205,8 @@ def main() -> int:
         wake_in_current_utterance = False
         last_utterance_at = 0.0
         paused = False
+        pre_roll = deque(maxlen=20)
+        utterance_audio: list[bytes] = []
         emit("status", status="listening", message="أبو حميد ينتظر كلمة التنبيه")
 
         with sd.RawInputStream(
@@ -209,8 +227,12 @@ def main() -> int:
                         return 0
                     if command == "pause":
                         paused = True
+                        utterance_audio.clear()
+                        pre_roll.clear()
                     elif command == "resume":
                         paused = False
+                        utterance_audio.clear()
+                        pre_roll.clear()
                         recognizer = KaldiRecognizer(model, SAMPLE_RATE)
                         wake_in_current_utterance = False
                         last_utterance_at = time.monotonic()
@@ -227,6 +249,8 @@ def main() -> int:
                 if session_active and last_utterance_at and time.monotonic() - last_utterance_at > SESSION_TIMEOUT_SECONDS:
                     session_active = False
                     wake_in_current_utterance = False
+                    utterance_audio.clear()
+                    pre_roll.clear()
                     recognizer = KaldiRecognizer(model, SAMPLE_RATE)
                     emit("status", status="listening", message="انتهت جلسة الحديث، أبو حميد عاد ينتظر النداء")
 
@@ -234,6 +258,12 @@ def main() -> int:
                     audio_data = audio_queue.get(timeout=0.2)
                 except queue.Empty:
                     continue
+
+                pre_roll.append(audio_data)
+                if session_active:
+                    utterance_audio.append(audio_data)
+                    if len(utterance_audio) > 60:
+                        del utterance_audio[:-60]
 
                 if recognizer.AcceptWaveform(audio_data):
                     try:
@@ -247,25 +277,35 @@ def main() -> int:
                             session_active = True
                             last_utterance_at = time.monotonic()
                             emit("wake", phrase="أبو حميد")
+                            utterance_audio = list(pre_roll)
                             if tail:
-                                emit("utterance", text=tail)
+                                emit("utterance_audio", audio_base64=encode_wav_base64(utterance_audio))
+                                utterance_audio.clear()
                                 emit("status", status="processing", message="أبو حميد يستمع لطلبك")
+                            else:
+                                utterance_audio.clear()
                     else:
                         if wake_in_current_utterance:
                             tail = find_wake_tail(final_text)
                             wake_in_current_utterance = False
                             if tail:
-                                emit("utterance", text=tail)
+                                emit("utterance_audio", audio_base64=encode_wav_base64(utterance_audio))
+                                utterance_audio.clear()
                                 last_utterance_at = time.monotonic()
                                 emit("status", status="processing", message="أبو حميد يستمع لطلبك")
+                            else:
+                                utterance_audio.clear()
                         elif final_text:
                             normalized = normalize_arabic(final_text)
                             if normalized in {"خلص", "انهي الجلسه", "وقف الاستماع", "باي ابو حميد"}:
                                 session_active = False
+                                utterance_audio.clear()
+                                pre_roll.clear()
                                 emit("session_end", message="تم إنهاء المحادثة الصوتية")
                                 emit("status", status="listening", message="أبو حميد عاد ينتظر كلمة التنبيه")
                             else:
-                                emit("utterance", text=final_text)
+                                emit("utterance_audio", audio_base64=encode_wav_base64(utterance_audio))
+                                utterance_audio.clear()
                                 last_utterance_at = time.monotonic()
                                 emit("status", status="processing", message="أبو حميد يستمع لطلبك")
 
