@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('abuHumaid', {
   saveMemory: (memory) => ipcRenderer.invoke('memory:save', memory),
   deleteMemory: (id) => ipcRenderer.invoke('memory:delete', id),
   suggestMemories: (messages) => ipcRenderer.invoke('memory:suggest', messages),
+  autoSaveMemories: (messages) => ipcRenderer.invoke('memory:auto-save', messages),
   pickFiles: () => ipcRenderer.invoke('files:pick'),
   pickBackground: () => ipcRenderer.invoke('files:pick-background'),
   listScreenSources: () => ipcRenderer.invoke('screen:list-sources'),

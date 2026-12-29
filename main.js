@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, shell, desktopCapturer, session, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, desktopCapturer, session, screen, Menu } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -625,6 +625,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
   dataDirectory = resolveDataDirectory();
   const performanceTimer = setInterval(emitPerformanceMetrics, 2000);
   performanceTimer.unref?.();
@@ -925,6 +926,57 @@ app.whenReady().then(() => {
     if (store.items.length === before) return store;
     writeJson(memoryPath(), store);
     return store;
+  });
+
+  ipcMain.handle('memory:auto-save', async (_event, messages) => {
+    if (!Array.isArray(messages) || messages.length < 2) return { saved: [] };
+    const settings = readJson(settingsPath(), defaultSettings());
+    const usingBundledModel = await ensureModelServer(settings);
+    try {
+      const compactMessages = messages.filter((item) => item && (item.role === 'user' || item.role === 'assistant')).slice(-16)
+        .map((item) => ({ role: item.role, content: String(item.content || '').slice(0, 1800) }));
+      const store = readMemoryStore();
+      if (!Array.isArray(store.items)) store.items = [];
+      const prompt = [
+        { role: 'system', content: [
+          'أنت مدير ذاكرة شخصية. استخرج فقط معلومات ثابتة ومفيدة مستقبلاً صرّح بها المستخدم عن نفسه أو تفضيلاته أو أجهزته أو مشاريعه.',
+          'تجاهل الكلام العابر والأسئلة والتخمينات والمعلومات التي تخص الآخرين. اكتب ملخصات قصيرة بصياغتك ولا تنسخ الكلام حرفياً.',
+          'ادمج المكرر ولا تضف معلومة موجودة مسبقاً. لا تحفظ كلمات المرور أو رموز الدخول أو أرقام الحسابات أو العناوين الدقيقة أو أي معلومات تعريفية حساسة.',
+          'لا تحفظ المعلومات الصحية أو العرقية أو الدينية أو السياسية أو الجنسية أو السجل الجنائي. أعد بحد أقصى ذكرَيتين جديدتين.',
+          'أعد JSON فقط: {"memories":[{"title":"عنوان","category":"تفضيلات أو مشروع أو جهاز أو عمل أو عام","content":"ملخص"}]}. إذا لا توجد معلومات مناسبة أعد مصفوفة فارغة.'
+        ].join('\n') },
+        { role: 'user', content: JSON.stringify({ conversation: compactMessages, existingMemories: store.items.slice(0, 60).map((item) => ({ title: item.title, content: item.content })) }) }
+      ];
+      const baseUrl = String(settings.model.baseUrl || '').replace(/\/+$/, '');
+      const response = await fetch(baseUrl + '/chat/completions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: settings.model.name || 'AbuHumaid', messages: prompt, temperature: 0.15, stream: false }),
+        signal: AbortSignal.timeout(90000)
+      });
+      const body = await response.text();
+      if (!response.ok) throw new Error('تعذر تحديث الذاكرة تلقائياً: ' + body.slice(0, 250));
+      let parsed;
+      try { parsed = parseJsonObject(JSON.parse(body)?.choices?.[0]?.message?.content); } catch { return { saved: [] }; }
+      const candidates = Array.isArray(parsed.memories) ? parsed.memories.slice(0, 2) : [];
+      const norm = (v) => String(v || '').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
+      const saved = [];
+      for (const item of candidates) {
+        const title = String(item.title || '').trim().slice(0, 100);
+        const category = String(item.category || 'عام').trim().slice(0, 60) || 'عام';
+        const content = String(item.content || '').trim().slice(0, 900);
+        if (!title || !content || store.items.length >= 300) continue;
+        const duplicate = store.items.some((old) => norm(old.title) === norm(title) ||
+          (norm(old.content).length > 20 && (norm(old.content).includes(norm(content)) || norm(content).includes(norm(old.content)))));
+        if (duplicate) continue;
+        const now = new Date().toISOString();
+        store.items.unshift({ id: randomUUID(), title, category, content, createdAt: now, updatedAt: now });
+        saved.push({ title, category });
+      }
+      if (saved.length) writeJson(memoryPath(), store);
+      return { saved };
+    } finally {
+      if (usingBundledModel && currentPerformanceMode(settings) === 'gaming') stopModelServer();
+    }
   });
 
   ipcMain.handle('memory:suggest', async (_event, messages) => {

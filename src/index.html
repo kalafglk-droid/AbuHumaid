@@ -29,6 +29,9 @@
       <nav class="thread-list" id="threadList" aria-label="المحادثات"></nav>
 
       <div class="sidebar-bottom">
+        <button class="sidebar-settings" id="performanceToggleButton" aria-expanded="false">
+          <span>◷</span><span>قراءات أبو حميد</span>
+        </button>
         <button class="sidebar-settings" id="settingsButton">
           <span>⚙</span><span>الإعدادات</span>
         </button>
@@ -94,14 +97,17 @@
     </main>
   </div>
 
-  <aside class="performance-widget" id="performanceWidget" aria-label="أداء التطبيق">
-    <button class="performance-collapse" id="performanceCollapse" title="إخفاء">−</button>
-    <div class="performance-expanded" id="performanceExpanded">
-      <div class="performance-heading">أداء أبو حميد</div>
-      <div class="performance-grid"><span>CPU</span><strong id="performanceCpu">--%</strong><span>RAM</span><strong id="performanceRam">-- MB</strong></div>
-      <div class="performance-model"><span id="performanceModelState">النموذج غير مثبت</span><small id="performanceModelName">Gemma 4 E2B</small></div>
+  <aside class="performance-panel hidden" id="performancePanel" aria-label="قراءات أبو حميد">
+    <header><strong>قراءات أبو حميد</strong><button class="icon-button" id="closePerformancePanel" aria-label="إغلاق">×</button></header>
+    <div class="performance-readings">
+      <div><span>استهلاك المعالج</span><strong id="performanceCpu">--%</strong></div>
+      <div><span>ذاكرة التطبيق</span><strong id="performanceRam">-- MB</strong></div>
+      <div><span>حالة النموذج</span><strong id="performanceModelState">غير معروف</strong></div>
+      <div><span>النموذج</span><strong id="performanceModelName">Gemma 4 E2B</strong></div>
+      <div><span>حالة المعالجة</span><strong id="performanceThinking">بانتظار رسالتك</strong></div>
+      <div><span>مدة آخر رد</span><strong id="performanceLatency">--</strong></div>
     </div>
-    <button class="performance-mini hidden" id="performanceExpand" title="إظهار الأداء">⌃</button>
+    <p class="performance-note">تعرض اللوحة حالة التنفيذ وملخص الأداء، ولا تعرض التفكير الداخلي الخاص بالنموذج.</p>
   </aside>
 
   <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -159,7 +165,9 @@
             <button class="secondary-button" id="pickChatBackgroundButton">اختيار صورة</button>
             <button class="quiet-button" id="clearChatBackgroundButton">إزالة</button>
           </div>
-          <label for="backgroundGradientInput">تدرج الألوان</label>
+          <label for="themeInput">ثيم التطبيق</label>
+          <select id="themeInput"><option value="dark">داكن</option><option value="light">فاتح</option></select>
+          <label for="backgroundGradientInput">الخلفية والتدرج</label>
           <select id="backgroundGradientInput">
             <option value="forest">غابة هادئة</option>
             <option value="ocean">محيط</option>
@@ -180,7 +188,7 @@
             <div><input id="backgroundBlurInput" type="range" min="0" max="20" step="1"><output id="backgroundBlurValue">0px</output></div>
           </div>
           <label class="check-row"><input id="animatedBackgroundInput" type="checkbox"><span>تحريك الخلفيات ببطء</span></label>
-          <p class="settings-help">يمكنك وضع صورة مختلفة للتطبيق والمحادثة، مع تغيير التدرج والشفافية والضبابية. تُحفظ الصور والإعدادات على جهازك.</p>
+          <p class="settings-help">الثيم يتحكم بألوان الواجهة، والخلفية طبقة مستقلة. يمكنك تغيير أحدهما دون التأثير على الآخر.</p>
         </section>
         <section class="settings-section">
           <h3>حول</h3>
@@ -270,8 +278,8 @@
         </section>
 
         <section class="memory-suggestions">
-          <div class="memory-section-title"><strong>اقتراحات ذكية</strong><span>لا تُحفظ دون موافقتك</span></div>
-          <p>أبو حميد يراجع المحادثة الحالية ويقترح معلومات ثابتة ومفيدة. راجع كل اقتراح قبل حفظه.</p>
+          <div class="memory-section-title"><strong>الحفظ التلقائي الذكي</strong><span>ملخصات للمعلومات المهمة</span></div>
+          <p>يحفظ أبو حميد تلقائياً المعلومات الثابتة والمفيدة بصياغة مختصرة، ويتجنب التكرار والبيانات الحساسة. يمكنك مراجعة الذكريات أو حذفها في أي وقت.</p>
           <button class="secondary-button" id="suggestMemoriesButton">اقتراح ذكريات من المحادثة</button>
           <div id="memorySuggestions" class="memory-suggestion-list"></div>
         </section>

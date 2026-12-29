@@ -19,6 +19,7 @@ const state = {
   appearanceDraft: null,
   updateUnsubscribe: null,
   performanceUnsubscribe: null,
+  lastResponseMs: null,
   update: { available: false, downloaded: false, checking: false },
   seeHear: {
     active: false,
@@ -188,6 +189,7 @@ function renderAll() {
 
 function setBusy(value) {
   state.busy = value;
+  if ($('performanceThinking')) $('performanceThinking').textContent = value ? 'يعالج طلبك الآن' : 'بانتظار رسالتك';
   $('sendButton').disabled = value;
   $('promptInput').disabled = value;
   $('modelStatus').textContent = value ? 'أبو حميد يفكر...' : (state.modelReady ? 'أبو حميد جاهز' : 'النموذج يعمل عند إرسال رسالة');
@@ -310,7 +312,7 @@ function handlePerformanceEvent(payload) {
     ? 'النموذج يعمل'
     : payload.modelInstalled ? 'النموذج مثبت' : 'النموذج غير مثبت';
   $('performanceModelName').textContent = payload.modelName || 'غير معروف';
-  $('performanceWidget').classList.toggle('model-running', Boolean(payload.modelRunning));
+  if ($('performanceThinking') && !state.busy) $('performanceThinking').textContent = payload.modelRunning ? 'النموذج جاهز' : 'بانتظار رسالتك';
 }
 
 function updateVoiceUi(message) {
@@ -446,16 +448,26 @@ async function sendMessage(options = {}) {
   await persistHistory();
   setBusy(true);
 
+  const requestStartedAt = performance.now();
   try {
     const response = await window.abuHumaid.sendToModel({
       messages: buildModelMessages(thread),
       attachments: attachmentsForRequest
     });
+    state.lastResponseMs = Math.round(performance.now() - requestStartedAt);
+    $('performanceLatency').textContent = (state.lastResponseMs / 1000).toFixed(1) + ' ثانية';
+    $('performanceThinking').textContent = 'اكتمل الرد';
     const answer = String(response.content || '').trim();
     thread.messages.push({ id: makeId(), role: 'assistant', content: answer, createdAt: new Date().toISOString() });
     thread.updatedAt = new Date().toISOString();
     await persistHistory();
     renderAll();
+    window.abuHumaid.autoSaveMemories(thread.messages).then((result) => {
+      if (Array.isArray(result?.saved) && result.saved.length) {
+        if (!$('memoryModal').classList.contains('hidden')) loadMemories().catch(() => {});
+        toast('حفظ أبو حميد ' + result.saved.length + ' معلومة مهمة في الذاكرة.');
+      }
+    }).catch(() => {});
     speak(answer, { force: voiceInput, onEnd: () => { if (voiceInput) window.abuHumaid.controlVoice('resume').catch(() => {}); } });
   } catch (error) {
     thread.messages.push({
@@ -572,6 +584,7 @@ function appearanceDefaults() {
     chatOverlayOpacity: Number(state.settings?.appearance?.chatOverlayOpacity ?? 0.84),
     backgroundBlur: Number(state.settings?.appearance?.backgroundBlur ?? 0),
     gradient: state.settings?.appearance?.gradient || 'forest',
+    theme: state.settings?.appearance?.theme || 'dark',
     animatedBackground: Boolean(state.settings?.appearance?.animatedBackground)
   };
 }
@@ -579,6 +592,7 @@ function appearanceDefaults() {
 function applyAppearance(appearance = state.appearanceDraft || appearanceDefaults()) {
   const root = document.documentElement;
   const gradients = BACKGROUND_GRADIENTS[appearance.gradient] || BACKGROUND_GRADIENTS.forest;
+  root.dataset.theme = appearance.theme === 'light' ? 'light' : 'dark';
   root.style.setProperty('--app-bg-image', appearance.appBackgroundDataUrl ? 'url("' + appearance.appBackgroundDataUrl + '")' : 'none');
   root.style.setProperty('--chat-bg-image', appearance.chatBackgroundDataUrl ? 'url("' + appearance.chatBackgroundDataUrl + '")' : 'none');
   root.style.setProperty('--app-bg-gradient', gradients.app);
@@ -591,6 +605,7 @@ function applyAppearance(appearance = state.appearanceDraft || appearanceDefault
 
 function updateAppearanceDraft() {
   if (!state.appearanceDraft) state.appearanceDraft = appearanceDefaults();
+  state.appearanceDraft.theme = $('themeInput').value;
   state.appearanceDraft.gradient = $('backgroundGradientInput').value;
   state.appearanceDraft.panelOpacity = Number($('panelOpacityInput').value) / 100;
   state.appearanceDraft.chatOverlayOpacity = Number($('chatOpacityInput').value) / 100;
@@ -605,6 +620,7 @@ function updateAppearanceDraft() {
 function populateAppearanceSettings() {
   state.appearanceDraft = appearanceDefaults();
   const appearance = state.appearanceDraft;
+  $('themeInput').value = appearance.theme || 'dark';
   $('backgroundGradientInput').value = appearance.gradient;
   $('panelOpacityInput').value = Math.round(appearance.panelOpacity * 100);
   $('chatOpacityInput').value = Math.round(appearance.chatOverlayOpacity * 100);
@@ -1475,7 +1491,7 @@ $('pickAppBackgroundButton').addEventListener('click', () => chooseBackground('a
 $('pickChatBackgroundButton').addEventListener('click', () => chooseBackground('chat'));
 $('clearAppBackgroundButton').addEventListener('click', () => clearBackground('app'));
 $('clearChatBackgroundButton').addEventListener('click', () => clearBackground('chat'));
-for (const id of ['backgroundGradientInput', 'panelOpacityInput', 'chatOpacityInput', 'backgroundBlurInput', 'animatedBackgroundInput']) {
+for (const id of ['themeInput', 'backgroundGradientInput', 'panelOpacityInput', 'chatOpacityInput', 'backgroundBlurInput', 'animatedBackgroundInput']) {
   $(id).addEventListener('input', updateAppearanceDraft);
   $(id).addEventListener('change', updateAppearanceDraft);
 }
@@ -1523,11 +1539,15 @@ document.addEventListener('click', (event) => {
     $('plusMenuButton').setAttribute('aria-expanded', 'false');
   }
 });
-$('performanceCollapse').addEventListener('click', () => {
-  $('performanceWidget').classList.add('collapsed');
+$('performanceToggleButton').addEventListener('click', () => {
+  const panel = $('performancePanel');
+  const opening = panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !opening);
+  $('performanceToggleButton').setAttribute('aria-expanded', String(opening));
 });
-$('performanceExpand').addEventListener('click', () => {
-  $('performanceWidget').classList.remove('collapsed');
+$('closePerformancePanel').addEventListener('click', () => {
+  $('performancePanel').classList.add('hidden');
+  $('performanceToggleButton').setAttribute('aria-expanded', 'false');
 });
 $('updateButton').addEventListener('click', handleUpdateButton);
 $('refreshScreenSourcesButton').addEventListener('click', loadScreenSources);
