@@ -1104,8 +1104,10 @@ async function setWatchMicEnabled(enabled) {
     attachWatchAudioCapture(stream, 'mic');
   } catch (error) {
     $('watchMicEnabled').checked = false;
-    $('watchMicStatus').textContent = 'تعذر تشغيل الميكروفون: ' + error.message;
-    toast('تعذر تشغيل الميكروفون: ' + error.message);
+    $('watchMicStatus').textContent = /NotFoundError|DevicesNotFoundError/i.test(error.name + ' ' + error.message)
+      ? 'لا يوجد ميكروفون متصل حالياً. وصّله ثم فعّل الميكروفون.'
+      : 'تعذر تشغيل الميكروفون: ' + error.message;
+    if (!/NotFoundError|DevicesNotFoundError/i.test(error.name + ' ' + error.message)) toast('تعذر تشغيل الميكروفون: ' + error.message);
   }
 }
 
