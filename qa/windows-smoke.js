@@ -263,8 +263,7 @@ async function main() {
     navigator.mediaDevices.getDisplayMedia = async (constraints) => {
       const stream = await originalGetDisplayMedia(constraints);
       const nativeAudioTracks = stream.getAudioTracks();
-      const systemContext = new (window.AudioContext || window.webkitAudioContext)();
-      await systemContext.resume();
+      const systemContext = micContext;
       const systemDestination = systemContext.createMediaStreamDestination();
       for (const track of nativeAudioTracks) {
         stream.removeTrack(track);
@@ -349,8 +348,9 @@ async function main() {
     micSource.connect(window.__qaMic.destination);
     micSource.start();
 
-    const systemSource = window.__qaSystem.context.createBufferSource();
+    const systemSource = window.__qaMic.context.createBufferSource();
     systemSource.buffer = wav;
+    systemSource.connect(window.__qaMic.destination);
     systemSource.connect(window.__qaSystem.destination);
     systemSource.start();
     await new Promise(resolve => setTimeout(resolve, Math.max(2500, wav.duration * 1000 + 1200)));
@@ -363,7 +363,7 @@ async function main() {
   if (!/يلتقط/.test(audioCapture.systemStatus)) {
     throw new Error('لم يتم إنشاء مسار صوت الكمبيوتر عبر الالتقاط: ' + audioCapture.systemStatus);
   }
-  if (parseFloat(audioCapture.systemLevel) <= 0) throw new Error('مسار صوت الكمبيوتر لم يلتقط إشارة صوتية فعلية.');
+  if (parseFloat(audioCapture.systemLevel) <= 0) throw new Error('مسار صوت الكمبيوتر لم يلتقط إشارة صوتية فعلية. المايك=' + audioCapture.micLevel + '، صوت الكمبيوتر=' + audioCapture.systemLevel);
   record('التقاط صوت الكمبيوتر أثناء مشاركة الشاشة', true,
     audioCapture.systemStatus + '، مستوى الإشارة ' + audioCapture.systemLevel + '، مسار Windows الأصلي: ' + watchSetup.nativeSystemTrackCount);
 
