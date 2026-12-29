@@ -18,6 +18,7 @@ const state = {
   editingMemoryId: null,
   appearanceDraft: null,
   updateUnsubscribe: null,
+  performanceUnsubscribe: null,
   update: { available: false, downloaded: false, checking: false },
   seeHear: {
     active: false,
@@ -301,13 +302,21 @@ function handleModelEvent(payload) {
   }
 }
 
+function handlePerformanceEvent(payload) {
+  if (!payload || typeof payload !== 'object') return;
+  $('performanceCpu').textContent = Number(payload.cpuPercent || 0) + '%';
+  $('performanceRam').textContent = Number(payload.ramMb || 0).toLocaleString('en-US') + ' MB';
+  $('performanceModelState').textContent = payload.modelRunning
+    ? 'النموذج يعمل'
+    : payload.modelInstalled ? 'النموذج مثبت' : 'النموذج غير مثبت';
+  $('performanceModelName').textContent = payload.modelName || 'غير معروف';
+  $('performanceWidget').classList.toggle('model-running', Boolean(payload.modelRunning));
+}
+
 function updateVoiceUi(message) {
   const active = state.voiceActive;
-  $('wakeToggleButton').classList.toggle('active', active);
-  $('wakeToggleLabel').textContent = active ? 'إيقاف النداء' : 'تفعيل النداء';
-  $('voiceStatus').classList.toggle('active', active);
-  $('voiceStatus').querySelector('.status-dot').classList.toggle('active', active);
-  $('voiceStatus').lastChild.textContent = ' ' + (message || (active ? 'أبو حميد ينتظر النداء' : 'الاستماع متوقف'));
+  if ($('wakeWordInput')) $('wakeWordInput').checked = Boolean(state.settings?.speech?.wakeWordEnabled);
+  if (message && $('settingsFeedback')) $('settingsFeedback').textContent = message;
 }
 
 async function setWakeWordEnabled(enabled, persist = true) {
@@ -316,13 +325,11 @@ async function setWakeWordEnabled(enabled, persist = true) {
   }
   if (enabled) {
     state.voiceActive = true;
-    $('wakeToggleButton').disabled = false;
     updateVoiceUi('تجهيز محرك الصوت...');
     try {
       await window.abuHumaid.startVoice();
     } catch (error) {
       state.voiceActive = false;
-      $('wakeToggleButton').disabled = false;
       updateVoiceUi('تعذر تشغيل الاستماع');
       toast('تعذر تشغيل استماع أبو حميد: ' + error.message);
       if (state.settings) {
@@ -332,7 +339,6 @@ async function setWakeWordEnabled(enabled, persist = true) {
     }
   } else {
     state.voiceActive = false;
-    $('wakeToggleButton').disabled = false;
     updateVoiceUi('الاستماع متوقف');
     await window.abuHumaid.stopVoice();
   }
@@ -348,7 +354,6 @@ async function handleVoiceEvent(payload) {
   }
   if (payload.event === 'status') {
     state.voiceActive = payload.status !== 'stopped';
-    $('wakeToggleButton').disabled = false;
     updateVoiceUi(payload.message || '');
     return;
   }
@@ -372,7 +377,6 @@ async function handleVoiceEvent(payload) {
   }
   if (payload.event === 'error') {
     state.voiceActive = false;
-    $('wakeToggleButton').disabled = false;
     updateVoiceUi('تعذر تشغيل الصوت');
     toast(payload.message || 'حدث خطأ في محرك الصوت.');
     if (state.settings) {
@@ -1407,6 +1411,7 @@ async function initialize() {
       state.history.activeThreadId = state.history.threads[0]?.id || null;
     }
     $('versionLine').textContent = 'الإصدار ' + state.info.version;
+    $('aboutVersion').textContent = state.info.version;
     $('dataLocation').textContent = state.info.dataDirectory;
     $('settingsDataLocation').textContent = state.info.dataDirectory;
     applyAppearance(state.settings.appearance || {});
@@ -1418,6 +1423,8 @@ async function initialize() {
     state.updateUnsubscribe = window.abuHumaid.onUpdateEvent(handleUpdateEvent);
     if (state.modelUnsubscribe) state.modelUnsubscribe();
     state.modelUnsubscribe = window.abuHumaid.onModelEvent(handleModelEvent);
+    if (state.performanceUnsubscribe) state.performanceUnsubscribe();
+    state.performanceUnsubscribe = window.abuHumaid.onPerformanceEvent(handlePerformanceEvent);
     updateVoiceUi('الاستماع متوقف');
     if (state.settings.speech.wakeWordEnabled) await setWakeWordEnabled(true, false);
   } catch (error) {
@@ -1438,8 +1445,7 @@ $('collapseButton').addEventListener('click', async () => {
 });
 $('settingsButton').addEventListener('click', openSettings);
 $('settingsMobileButton').addEventListener('click', openSettings);
-$('memoryButton').addEventListener('click', openMemoryModal);
-$('memoryMobileButton').addEventListener('click', openMemoryModal);
+$('openMemoryFromSettings').addEventListener('click', () => { closeSettings(); openMemoryModal(); });
 $('closeMemoryButton').addEventListener('click', () => $('memoryModal').classList.add('hidden'));
 $('memoryModal').addEventListener('click', (event) => {
   if (event.target === $('memoryModal')) $('memoryModal').classList.add('hidden');
@@ -1461,10 +1467,10 @@ for (const id of ['backgroundGradientInput', 'panelOpacityInput', 'chatOpacityIn
   $(id).addEventListener('input', updateAppearanceDraft);
   $(id).addEventListener('change', updateAppearanceDraft);
 }
-$('attachButton').addEventListener('click', chooseAttachments);
+$('menuAttachButton').addEventListener('click', () => { $('composerMenu').classList.add('hidden'); $('plusMenuButton').setAttribute('aria-expanded', 'false'); chooseAttachments(); });
 $('micButton').addEventListener('click', startDictation);
 $('sendButton').addEventListener('click', sendMessage);
-$('wakeToggleButton').addEventListener('click', () => setWakeWordEnabled(!state.voiceActive));
+$('wakeWordInput').addEventListener('change', () => setWakeWordEnabled($('wakeWordInput').checked));
 $('clearQuoteButton').addEventListener('click', () => { state.quoteContext = ''; renderQuote(); });
 $('promptInput').addEventListener('input', autoGrowInput);
 $('promptInput').addEventListener('keydown', (event) => {
@@ -1475,7 +1481,24 @@ $('promptInput').addEventListener('keydown', (event) => {
 });
 $('messages').addEventListener('mouseup', () => setTimeout(handleSelection, 0));
 
-$('watchButton').addEventListener('click', openWatchModal);
+$('watchButton').addEventListener('click', () => { $('composerMenu').classList.add('hidden'); $('plusMenuButton').setAttribute('aria-expanded', 'false'); openWatchModal(); });
+$('plusMenuButton').addEventListener('click', () => {
+  const menu = $('composerMenu');
+  const open = menu.classList.toggle('hidden') === false;
+  $('plusMenuButton').setAttribute('aria-expanded', String(open));
+});
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('.composer-menu-wrap')) {
+    $('composerMenu').classList.add('hidden');
+    $('plusMenuButton').setAttribute('aria-expanded', 'false');
+  }
+});
+$('performanceCollapse').addEventListener('click', () => {
+  $('performanceWidget').classList.add('collapsed');
+});
+$('performanceExpand').addEventListener('click', () => {
+  $('performanceWidget').classList.remove('collapsed');
+});
 $('updateButton').addEventListener('click', handleUpdateButton);
 $('refreshScreenSourcesButton').addEventListener('click', loadScreenSources);
 $('closeWatchButton').addEventListener('click', async () => {
