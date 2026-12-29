@@ -68,8 +68,8 @@ jobs:
           $ErrorActionPreference = "Stop"
           $archive = Join-Path $env:RUNNER_TEMP "llama-cpu.zip"
           $extract = Join-Path $env:RUNNER_TEMP "llama-cpu"
-          Invoke-WebRequest -Uri "https://github.com/ggml-org/llama.cpp/releases/download/b13759/llama-b13759-bin-win-cpu-x64.zip" -OutFile $archive
-          $expectedHash = "d19bc55b02fa0d1ed29f3b7b5330b3b710a50a1c8bc63321d8b9d47fa9530027"
+          Invoke-WebRequest -Uri "https://github.com/ggml-org/llama.cpp/releases/download/b13800/llama-b13800-bin-win-cpu-x64.zip" -OutFile $archive
+          $expectedHash = "a019e2390e76e5dcc7a09d851feff3f2cd707192878ac02ccdea655294060822"
           $actualHash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actualHash -ne $expectedHash) { throw "llama.cpp archive SHA-256 did not match the pinned release digest." }
           Expand-Archive -Path $archive -DestinationPath $extract -Force
