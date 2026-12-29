@@ -142,7 +142,7 @@ function renderMessages() {
   if (!thread || !thread.messages.length) {
     const welcome = document.createElement('div');
     welcome.className = 'welcome';
-    welcome.innerHTML = '<div class="welcome-symbol">أ</div><h1>أنا أبو حميد</h1><p>احكِ معي بشكل طبيعي. اربط نموذجك المحلي من الإعدادات حتى أقدر أرد عليك.</p><div class="welcome-hints"><div><span>◌</span><strong>محادثة محلية</strong><small>سجلّك يبقى على جهازك</small></div><div><span>⌁</span><strong>صوت ومرفقات</strong><small>إدخال صوتي وملفات عند الحاجة</small></div><div><span>◇</span><strong>نموذجك أنت</strong><small>اتصال بخادم محلي فقط</small></div></div>';
+    welcome.innerHTML = '<div class="welcome-symbol">أ</div><h1>أنا أبو حميد</h1><p>احكِ معي بشكل طبيعي. أرسل رسالتك حتى أبدأ.</p><div class="welcome-hints"><div><span>◌</span><strong>محادثة ذكية</strong><small>سجلّك يبقى على جهازك</small></div><div><span>⌁</span><strong>صوت ومرفقات</strong><small>إدخال صوتي وملفات عند الحاجة</small></div><div><span>◇</span><strong>مساعدك الشخصي</strong><small>أدوات عند الحاجة</small></div></div>';
     container.appendChild(welcome);
     return;
   }
@@ -1412,7 +1412,6 @@ async function initialize() {
     }
     $('versionLine').textContent = 'الإصدار ' + state.info.version;
     $('aboutVersion').textContent = state.info.version;
-    $('dataLocation').textContent = state.info.dataDirectory;
     $('settingsDataLocation').textContent = state.info.dataDirectory;
     applyAppearance(state.settings.appearance || {});
     document.getElementById('appShell').classList.toggle('sidebar-collapsed', Boolean(state.settings.appearance.sidebarCollapsed));
@@ -1446,6 +1445,12 @@ $('collapseButton').addEventListener('click', async () => {
 $('settingsButton').addEventListener('click', openSettings);
 $('settingsMobileButton').addEventListener('click', openSettings);
 $('openMemoryFromSettings').addEventListener('click', () => { closeSettings(); openMemoryModal(); });
+$('openAboutButton').addEventListener('click', () => $('aboutModal').classList.remove('hidden'));
+$('closeAboutButton').addEventListener('click', () => $('aboutModal').classList.add('hidden'));
+$('closeAboutFooterButton').addEventListener('click', () => $('aboutModal').classList.add('hidden'));
+$('aboutModal').addEventListener('click', (event) => {
+  if (event.target === $('aboutModal')) $('aboutModal').classList.add('hidden');
+});
 $('closeMemoryButton').addEventListener('click', () => $('memoryModal').classList.add('hidden'));
 $('memoryModal').addEventListener('click', (event) => {
   if (event.target === $('memoryModal')) $('memoryModal').classList.add('hidden');
@@ -1468,6 +1473,24 @@ for (const id of ['backgroundGradientInput', 'panelOpacityInput', 'chatOpacityIn
   $(id).addEventListener('change', updateAppearanceDraft);
 }
 $('menuAttachButton').addEventListener('click', () => { $('composerMenu').classList.add('hidden'); $('plusMenuButton').setAttribute('aria-expanded', 'false'); chooseAttachments(); });
+$('menuExportButton').addEventListener('click', async () => {
+  $('composerMenu').classList.add('hidden');
+  $('plusMenuButton').setAttribute('aria-expanded', 'false');
+  const thread = activeThread();
+  if (!thread || !Array.isArray(thread.messages) || !thread.messages.length) {
+    toast('لا توجد رسائل في هذه المحادثة لتصديرها.');
+    return;
+  }
+  try {
+    const result = await window.abuHumaid.exportConversation({
+      title: thread.title || 'محادثة أبو حميد',
+      messages: thread.messages
+    });
+    if (result.saved) toast('تم تصدير المحادثة بنجاح.');
+  } catch (error) {
+    toast('تعذر تصدير المحادثة: ' + error.message);
+  }
+});
 $('micButton').addEventListener('click', startDictation);
 $('sendButton').addEventListener('click', sendMessage);
 $('wakeWordInput').addEventListener('change', () => setWakeWordEnabled($('wakeWordInput').checked));
