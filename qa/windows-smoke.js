@@ -266,13 +266,16 @@ async function main() {
       return stream;
     };
     const testAudioBase64 = ${JSON.stringify(audioBase64)};
+    window.__qaProcessorCount = 0;
+    window.__qaFeedCount = 0;
     const nativeCreateScriptProcessor = AudioContext.prototype.createScriptProcessor;
-    AudioContext.prototype.createScriptProcessor = function(bufferSize, inputChannels, outputChannels) {
+    Object.defineProperty(AudioContext.prototype, 'createScriptProcessor', { configurable: true, writable: true, value: function(bufferSize, inputChannels, outputChannels) {
       const context = this;
       const processor = nativeCreateScriptProcessor.call(this, bufferSize, inputChannels, outputChannels);
+      window.__qaProcessorCount++;
       const nativeConnect = processor.connect.bind(processor);
       const nativeDisconnect = processor.disconnect.bind(processor);
-      processor.connect = (destination) => {
+      Object.defineProperty(processor, 'connect', { configurable: true, value: (destination) => {
         nativeConnect(destination);
         if (processor.__qaFeedTimer) return;
         const binary = atob(testAudioBase64);
@@ -292,19 +295,20 @@ async function main() {
           let offset = 0;
           processor.__qaFeedTimer = setInterval(() => {
             if (typeof processor.onaudioprocess !== 'function') return;
+            window.__qaFeedCount++;
             const chunk = new Float32Array(bufferSize);
             for (let i = 0; i < chunk.length; i++) chunk[i] = feed[offset++ % feed.length];
             processor.onaudioprocess({ inputBuffer: { getChannelData: () => chunk } });
           }, Math.max(10, Math.round(bufferSize / context.sampleRate * 1000)));
         });
       };
-      processor.disconnect = (...args) => {
+      Object.defineProperty(processor, 'disconnect', { configurable: true, value: (...args) => {
         if (processor.__qaFeedTimer) clearInterval(processor.__qaFeedTimer);
         processor.__qaFeedTimer = null;
         return nativeDisconnect(...args);
-      };
+      }});
       return processor;
-    };
+    }});
     window.__qaMic = { context: micContext, destination: micDestination };
 
     document.getElementById('watchButton').click();
@@ -374,13 +378,17 @@ async function main() {
     return {
       micLevel: document.getElementById('watchMicLevel').style.width,
       systemStatus: document.getElementById('watchSystemAudioStatus').textContent,
-      systemLevel: document.getElementById('watchSystemAudioLevel').style.width
+      systemLevel: document.getElementById('watchSystemAudioLevel').style.width,
+      processorCount: window.__qaProcessorCount,
+      feedCount: window.__qaFeedCount,
+      micContextState: window.__qaMic.context.state
     };
   })()`);
   if (!/يلتقط/.test(audioCapture.systemStatus)) {
     throw new Error('لم يتم إنشاء مسار صوت الكمبيوتر عبر الالتقاط: ' + audioCapture.systemStatus);
   }
-  if (parseFloat(audioCapture.systemLevel) <= 0) throw new Error('مسار صوت الكمبيوتر لم يلتقط إشارة صوتية فعلية. المايك=' + audioCapture.micLevel + '، صوت الكمبيوتر=' + audioCapture.systemLevel);
+  if (audioCapture.processorCount < 2 || audioCapture.feedCount < 2) throw new Error('لم تصل عينات صوت إلى معالجات الالتقاط. ' + JSON.stringify(audioCapture));
+  if (parseFloat(audioCapture.systemLevel) <= 0 || parseFloat(audioCapture.micLevel) <= 0) throw new Error('إشارة صوت الالتقاط صفر. ' + JSON.stringify(audioCapture));
   record('التقاط صوت الكمبيوتر أثناء مشاركة الشاشة', true,
     audioCapture.systemStatus + '، مستوى الإشارة ' + audioCapture.systemLevel + '، مسار Windows الأصلي: ' + watchSetup.nativeSystemTrackCount);
 
