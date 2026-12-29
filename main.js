@@ -337,6 +337,26 @@ const MODEL_FILE_NAME = 'Qwen3-0.6B-Q4_K_M.gguf';
 const MODEL_DOWNLOAD_URL = 'https://huggingface.co/lmstudio-community/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf';
 const MODEL_SHA256 = 'cd47557a67d8e7f2891d98b5e1dbf2988544569fdf4f1bdb30e92b71aa61b548';
 
+function emitPerformanceMetrics() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    const metrics = app.getAppMetrics();
+    const cpuPercent = metrics.reduce((sum, item) => sum + Number(item.cpu?.percentCPUUsage || 0), 0);
+    const ramMb = metrics.reduce((sum, item) => sum + Number(item.memory?.workingSetSize || 0), 0) / 1024;
+    const settings = readJson(settingsPath(), defaultSettings());
+    const modelPath = path.join(dataDirectory, 'models', MODEL_FILE_NAME);
+    mainWindow.webContents.send('performance:event', {
+      cpuPercent: Math.max(0, Math.round(cpuPercent)),
+      ramMb: Math.max(0, Math.round(ramMb)),
+      modelInstalled: fs.existsSync(modelPath),
+      modelRunning: Boolean(modelProcess && !modelProcess.killed),
+      modelName: settings.model?.name && settings.model.name !== 'AbuHumaid'
+        ? String(settings.model.name).slice(0, 80)
+        : 'Qwen3 0.6B'
+    });
+  } catch { /* Performance telemetry must never interrupt the application. */ }
+}
+
 function emitModelEvent(payload) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('model:event', payload);
 }
@@ -530,6 +550,8 @@ function createWindow() {
 
 app.whenReady().then(() => {
   dataDirectory = resolveDataDirectory();
+  const performanceTimer = setInterval(emitPerformanceMetrics, 2000);
+  performanceTimer.unref?.();
 
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
     const isAppWindow = Boolean(
