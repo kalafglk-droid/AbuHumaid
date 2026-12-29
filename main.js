@@ -243,11 +243,11 @@ const ALLOWED_FOLDERS = {
 function parseJsonObject(raw) {
   const source = String(raw || '').trim();
   const cleaned = source
-    .replace(/<think>[\\s\\S]*?<\\/think>/gi, '')
-    .replace(/^\\s*<think>\\s*/i, '')
-    .replace(/<\\/think>/gi, '')
-    .replace(/^\x60{3}(?:json)?\\s*/i, '')
-    .replace(/\\s*\x60{3}$/, '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/^\s*<think>\s*/i, '')
+    .replace(/<\/think>/gi, '')
+    .replace(/^\x60{3}(?:json)?\s*/i, '')
+    .replace(/\s*\x60{3}$/, '')
     .trim();
   const start = cleaned.indexOf('{');
   const end = cleaned.lastIndexOf('}');
@@ -267,7 +267,7 @@ function parseAssistantEnvelope(raw) {
       };
     }
   } catch {}
-  return { reply: source.replace(/<think>[\\s\\S]*?<\\/think>/gi, '').trim(), actions: [], parsed: false };
+  return { reply: source.replace(/<think>[\s\S]*?<\/think>/gi, '').trim(), actions: [], parsed: false };
 }
 
 async function executeAllowedAction(action) {
