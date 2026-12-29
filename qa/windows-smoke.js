@@ -12,7 +12,7 @@ const dataDirectory = path.join(artifacts, 'app-data');
 const appPath = path.resolve(process.env.ABU_HUMAID_TEST_APP_PATH || process.argv[2] || '');
 const debugPort = 9222;
 const endpoint = 'http://127.0.0.1:' + debugPort;
-const expectedModelHash = 'cd47557a67d8e7f2891d98b5e1dbf2988544569fdf4f1bdb30e92b71aa61b548';
+const expectedModelHash = 'cd47557a67d7e8f2891d98b5e1dbf2988544569fdf4f1bdb30e92b71aa61b548';
 const report = {
   startedAt: new Date().toISOString(),
   appPath,
