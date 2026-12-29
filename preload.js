@@ -31,6 +31,12 @@ contextBridge.exposeInMainWorld('abuHumaid', {
     ipcRenderer.on('updates:event', listener);
     return () => ipcRenderer.removeListener('updates:event', listener);
   },
+  onPerformanceEvent: (callback) => {
+    if (typeof callback !== 'function') throw new TypeError('Performance event callback must be a function.');
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('performance:event', listener);
+    return () => ipcRenderer.removeListener('performance:event', listener);
+  },
   onModelEvent: (callback) => {
     if (typeof callback !== 'function') throw new TypeError('Model event callback must be a function.');
     const listener = (_event, payload) => callback(payload);
