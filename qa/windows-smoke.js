@@ -265,50 +265,6 @@ async function main() {
       window.__qaSystem = { nativeTrackCount: stream.getAudioTracks().length };
       return stream;
     };
-    const testAudioBase64 = ${JSON.stringify(audioBase64)};
-    window.__qaProcessorCount = 0;
-    window.__qaFeedCount = 0;
-    const nativeCreateScriptProcessor = AudioContext.prototype.createScriptProcessor;
-    Object.defineProperty(AudioContext.prototype, 'createScriptProcessor', { configurable: true, writable: true, value: function(bufferSize, inputChannels, outputChannels) {
-      const context = this;
-      const processor = nativeCreateScriptProcessor.call(this, bufferSize, inputChannels, outputChannels);
-      window.__qaProcessorCount++;
-      const nativeConnect = processor.connect.bind(processor);
-      const nativeDisconnect = processor.disconnect.bind(processor);
-      Object.defineProperty(processor, 'connect', { configurable: true, value: (destination) => {
-        nativeConnect(destination);
-        if (processor.__qaFeedTimer) return;
-        const binary = atob(testAudioBase64);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-        context.decodeAudioData(bytes.buffer.slice(0)).then(buffer => {
-          const input = buffer.getChannelData(0);
-          const ratio = buffer.sampleRate / context.sampleRate;
-          const feed = new Float32Array(Math.max(1, Math.floor(input.length / ratio)));
-          for (let i = 0; i < feed.length; i++) {
-            const position = i * ratio;
-            const left = Math.floor(position);
-            const right = Math.min(left + 1, input.length - 1);
-            const fraction = position - left;
-            feed[i] = input[left] * (1 - fraction) + input[right] * fraction;
-          }
-          let offset = 0;
-          processor.__qaFeedTimer = setInterval(() => {
-            if (typeof processor.onaudioprocess !== 'function') return;
-            window.__qaFeedCount++;
-            const chunk = new Float32Array(bufferSize);
-            for (let i = 0; i < chunk.length; i++) chunk[i] = feed[offset++ % feed.length];
-            processor.onaudioprocess({ inputBuffer: { getChannelData: () => chunk } });
-          }, Math.max(10, Math.round(bufferSize / context.sampleRate * 1000)));
-        });
-      }});
-      Object.defineProperty(processor, 'disconnect', { configurable: true, value: (...args) => {
-        if (processor.__qaFeedTimer) clearInterval(processor.__qaFeedTimer);
-        processor.__qaFeedTimer = null;
-        return nativeDisconnect(...args);
-      }});
-      return processor;
-    }});
     window.__qaMic = { context: micContext, destination: micDestination };
 
     document.getElementById('watchButton').click();
@@ -374,20 +330,30 @@ async function main() {
   await captureScreenshot('watch-session.png');
 
   const audioCapture = await cdp.evaluate(`(async () => {
-    await new Promise(resolve => setTimeout(resolve, 3500));
+    const base64 = ${JSON.stringify(audioBase64)};
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const buffer = await window.__qaMic.context.decodeAudioData(bytes.buffer.slice(0));
+    const source = window.__qaMic.context.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.connect(window.__qaMic.destination);
+    source.connect(window.__qaMic.context.destination);
+    source.start();
+    window.__qaAudioSource = source;
+    await new Promise(resolve => setTimeout(resolve, 5000));
     return {
       micLevel: document.getElementById('watchMicLevel').style.width,
       systemStatus: document.getElementById('watchSystemAudioStatus').textContent,
       systemLevel: document.getElementById('watchSystemAudioLevel').style.width,
-      processorCount: window.__qaProcessorCount,
-      feedCount: window.__qaFeedCount,
-      micContextState: window.__qaMic.context.state
+      micContextState: window.__qaMic.context.state,
+      micTrack: window.__qaMic.destination.stream.getAudioTracks()[0]?.readyState
     };
   })()`);
   if (!/يلتقط/.test(audioCapture.systemStatus)) {
     throw new Error('لم يتم إنشاء مسار صوت الكمبيوتر عبر الالتقاط: ' + audioCapture.systemStatus);
   }
-  if (audioCapture.processorCount < 2 || audioCapture.feedCount < 2) throw new Error('لم تصل عينات صوت إلى معالجات الالتقاط. ' + JSON.stringify(audioCapture));
   if (parseFloat(audioCapture.systemLevel) <= 0 || parseFloat(audioCapture.micLevel) <= 0) throw new Error('إشارة صوت الالتقاط صفر. ' + JSON.stringify(audioCapture));
   record('التقاط صوت الكمبيوتر أثناء مشاركة الشاشة', true,
     audioCapture.systemStatus + '، مستوى الإشارة ' + audioCapture.systemLevel + '، مسار Windows الأصلي: ' + watchSetup.nativeSystemTrackCount);
@@ -404,7 +370,7 @@ async function main() {
   }, 180000, 'تفريغ صوت الكمبيوتر الملتقط', 1000);
   record('فهم صوت الكمبيوتر الملتقط من داخل شوف واسمع', true, systemTranscript.slice(0, 120));
 
-  await cdp.evaluate('(async () => { document.getElementById("stopWatchButton").click(); const marker = document.getElementById("qa-screen-marker"); if (marker) marker.remove(); if (window.__qaMic?.context) await window.__qaMic.context.close();  })()');
+  await cdp.evaluate('(async () => { document.getElementById("stopWatchButton").click(); const marker = document.getElementById("qa-screen-marker"); if (marker) marker.remove(); if (window.__qaAudioSource) { try { window.__qaAudioSource.stop(); } catch {} } if (window.__qaMic?.context) await window.__qaMic.context.close();  })()');
   const audioChatExpression = '(async () => { const response = await window.abuHumaid.sendToModel({ messages: [{ role: "user", content: "Respond naturally to the spoken greeting in this audio." }], attachments: [{ name: "voice-message.wav", kind: "audio", dataBase64: ' + JSON.stringify(audioBase64) + ' }] }); return String(response.content || ""); })()';
   const audioChatAnswer = await cdp.evaluate(audioChatExpression);
   if (!/hello|abu|humaid|أهلاً|اهلا|أبو حميد/i.test(audioChatAnswer)) throw new Error('فشل اختبار الرسائل الصوتية في المحادثة: ' + audioChatAnswer);
