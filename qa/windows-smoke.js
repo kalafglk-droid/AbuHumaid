@@ -266,43 +266,6 @@ async function main() {
       return stream;
     };
     const testAudioBase64 = ${JSON.stringify(audioBase64)};
-    const nativeCreateScriptProcessor = AudioContext.prototype.createScriptProcessor;
-    window.__qaProcessorCount = 0;
-    AudioContext.prototype.createScriptProcessor = function(bufferSize, inputChannels, outputChannels) {
-      const context = this;
-      const processor = nativeCreateScriptProcessor.call(this, bufferSize, inputChannels, outputChannels);
-      window.__qaProcessorCount++;
-      if (window.__qaProcessorCount === 1) {
-        const nativeConnect = processor.connect.bind(processor);
-        processor.connect = (destination) => {
-          nativeConnect(destination);
-          const binary = atob(testAudioBase64);
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-          context.decodeAudioData(bytes.buffer.slice(0)).then(buffer => {
-            const input = buffer.getChannelData(0);
-            const ratio = buffer.sampleRate / context.sampleRate;
-            const feed = new Float32Array(Math.max(1, Math.floor(input.length / ratio)));
-            for (let i = 0; i < feed.length; i++) {
-              const position = i * ratio;
-              const left = Math.floor(position);
-              const right = Math.min(left + 1, input.length - 1);
-              const fraction = position - left;
-              feed[i] = input[left] * (1 - fraction) + input[right] * fraction;
-            }
-            let offset = 0;
-            processor.__qaFeedTimer = setInterval(() => {
-              if (typeof processor.onaudioprocess !== 'function') return;
-              const chunk = new Float32Array(bufferSize);
-              for (let i = 0; i < chunk.length; i++) chunk[i] = feed[offset++ % feed.length];
-              processor.onaudioprocess({ inputBuffer: { getChannelData: () => chunk } });
-            }, Math.max(10, Math.round(bufferSize / context.sampleRate * 1000)));
-          });
-        };
-      }
-      return processor;
-    };
-    const testAudioBase64 = ${JSON.stringify(audioBase64)};
     window.__qaProcessorCount = 0;
     window.__qaFeedCount = 0;
     const nativeCreateScriptProcessor = AudioContext.prototype.createScriptProcessor;
