@@ -301,7 +301,7 @@ async function main() {
             processor.onaudioprocess({ inputBuffer: { getChannelData: () => chunk } });
           }, Math.max(10, Math.round(bufferSize / context.sampleRate * 1000)));
         });
-      };
+      }});
       Object.defineProperty(processor, 'disconnect', { configurable: true, value: (...args) => {
         if (processor.__qaFeedTimer) clearInterval(processor.__qaFeedTimer);
         processor.__qaFeedTimer = null;
