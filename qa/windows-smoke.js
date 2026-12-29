@@ -260,6 +260,11 @@ async function main() {
     navigator.mediaDevices.getUserMedia = async (constraints) =>
       constraints && constraints.audio ? micDestination.stream : originalGetUserMedia(constraints);
     const originalGetDisplayMedia = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getDisplayMedia = async (constraints) => {
+      const stream = await originalGetDisplayMedia(constraints);
+      window.__qaSystem = { nativeTrackCount: stream.getAudioTracks().length };
+      return stream;
+    };
     const testAudioBase64 = ${JSON.stringify(audioBase64)};
     const nativeCreateMediaStreamSource = AudioContext.prototype.createMediaStreamSource;
     AudioContext.prototype.createMediaStreamSource = function(stream) {
