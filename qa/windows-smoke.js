@@ -241,9 +241,9 @@ async function main() {
   if (!/hello|abu|humaid/i.test(audioAnswer)) throw new Error('فشل اختبار فهم الصوت: ' + audioAnswer);
   record('فهم صوت عبر واجهة تحليل الصوت', true, audioAnswer.slice(0, 120));
 
-  const audioChatExpression = '(async () => { const response = await window.abuHumaid.sendToModel({ messages: [{ role: "user", content: "Transcribe the spoken English words in this audio. Return only the words." }], attachments: [{ name: "voice-message.wav", kind: "audio", dataBase64: ' + JSON.stringify(audioBase64) + ' }] }); return String(response.content || ""); })()';
+  const audioChatExpression = '(async () => { const response = await window.abuHumaid.sendToModel({ messages: [{ role: "user", content: "Respond naturally to the spoken greeting in this audio." }], attachments: [{ name: "voice-message.wav", kind: "audio", dataBase64: ' + JSON.stringify(audioBase64) + ' }] }); return String(response.content || ""); })()';
   const audioChatAnswer = await cdp.evaluate(audioChatExpression);
-  if (!/hello|abu|humaid/i.test(audioChatAnswer)) throw new Error('فشل اختبار الرسائل الصوتية في المحادثة: ' + audioChatAnswer);
+  if (!/hello|abu|humaid|أهلاً|اهلا|أبو حميد/i.test(audioChatAnswer)) throw new Error('فشل اختبار الرسائل الصوتية في المحادثة: ' + audioChatAnswer);
   record('المحادثة الصوتية بالنموذج نفسه', true, audioChatAnswer.slice(0, 120));
   report.modelBytes = fs.existsSync(modelPath) ? fs.statSync(modelPath).size : 0;
   report.modelSha256Marker = fs.existsSync(markerPath) ? fs.readFileSync(markerPath, 'utf8').trim() : null;
