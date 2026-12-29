@@ -240,11 +240,25 @@ const ALLOWED_FOLDERS = {
   documents: () => app.getPath('documents')
 };
 
+function parseJsonObject(raw) {
+  const source = String(raw || '').trim();
+  const cleaned = source
+    .replace(/<think>[\\s\\S]*?<\\/think>/gi, '')
+    .replace(/^\\s*<think>\\s*/i, '')
+    .replace(/<\\/think>/gi, '')
+    .replace(/^\x60{3}(?:json)?\\s*/i, '')
+    .replace(/\\s*\x60{3}$/, '')
+    .trim();
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start < 0 || end < start) throw new Error('لم يرجع النموذج كائن JSON صالحاً.');
+  return JSON.parse(cleaned.slice(start, end + 1));
+}
+
 function parseAssistantEnvelope(raw) {
   const source = String(raw || '').trim();
-  const cleaned = source.replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, '').trim();
   try {
-    const parsed = JSON.parse(cleaned);
+    const parsed = parseJsonObject(source);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return {
         reply: typeof parsed.reply === 'string' ? parsed.reply.trim() : '',
@@ -253,7 +267,7 @@ function parseAssistantEnvelope(raw) {
       };
     }
   } catch {}
-  return { reply: source, actions: [], parsed: false };
+  return { reply: source.replace(/<think>[\\s\\S]*?<\\/think>/gi, '').trim(), actions: [], parsed: false };
 }
 
 async function executeAllowedAction(action) {
@@ -983,7 +997,6 @@ app.whenReady().then(() => {
         messages: prompt,
         temperature: 0.2,
         stream: false,
-        response_format: { type: 'json_object' }
       }),
       signal: AbortSignal.timeout(90000)
     });
@@ -993,7 +1006,7 @@ app.whenReady().then(() => {
     const raw = result?.choices?.[0]?.message?.content;
     let parsed;
     try {
-      parsed = JSON.parse(typeof raw === 'string' ? raw : '');
+      parsed = parseJsonObject(raw);
     } catch {
       return { suggestions: [] };
     }
@@ -1152,7 +1165,6 @@ app.whenReady().then(() => {
           messages,
           temperature,
           stream: false,
-          response_format: { type: 'json_object' }
         }),
         signal: controller.signal
       });
