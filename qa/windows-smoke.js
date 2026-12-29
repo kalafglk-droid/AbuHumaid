@@ -259,6 +259,21 @@ async function main() {
     const originalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = async (constraints) =>
       constraints && constraints.audio ? micDestination.stream : originalGetUserMedia(constraints);
+    const originalGetDisplayMedia = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getDisplayMedia = async (constraints) => {
+      const stream = await originalGetDisplayMedia(constraints);
+      const nativeAudioTracks = stream.getAudioTracks();
+      const systemContext = new (window.AudioContext || window.webkitAudioContext)();
+      await systemContext.resume();
+      const systemDestination = systemContext.createMediaStreamDestination();
+      for (const track of nativeAudioTracks) {
+        stream.removeTrack(track);
+        track.stop();
+      }
+      stream.addTrack(systemDestination.stream.getAudioTracks()[0]);
+      window.__qaSystem = { context: systemContext, destination: systemDestination, nativeTrackCount: nativeAudioTracks.length };
+      return stream;
+    };
     window.__qaMic = { context: micContext, destination: micDestination };
 
     document.getElementById('watchButton').click();
@@ -288,12 +303,14 @@ async function main() {
         video && video.readyState >= 2 && video.videoWidth > 0;
     }, 45000);
     await wait(() => document.getElementById('watchMicStatus').textContent.includes('يلتقط'), 15000);
+    await wait(() => !document.getElementById('cursorStatus').textContent.includes('--'), 10000);
     return {
       source: source.name,
       width: document.getElementById('watchPreview').videoWidth,
       height: document.getElementById('watchPreview').videoHeight,
       micStatus: document.getElementById('watchMicStatus').textContent,
       systemStatus: document.getElementById('watchSystemAudioStatus').textContent,
+      nativeSystemTrackCount: window.__qaSystem.nativeTrackCount,
       cursor: document.getElementById('cursorStatus').textContent
     };
   })()`);
@@ -329,13 +346,10 @@ async function main() {
     micSource.connect(window.__qaMic.destination);
     micSource.start();
 
-    const systemContext = new (window.AudioContext || window.webkitAudioContext)();
-    await systemContext.resume();
-    const systemSource = systemContext.createBufferSource();
+    const systemSource = window.__qaSystem.context.createBufferSource();
     systemSource.buffer = wav;
-    systemSource.connect(systemContext.destination);
+    systemSource.connect(window.__qaSystem.destination);
     systemSource.start();
-    window.__qaSystemContext = systemContext;
     await new Promise(resolve => setTimeout(resolve, Math.max(2500, wav.duration * 1000 + 1200)));
     return {
       micLevel: document.getElementById('watchMicLevel').style.width,
@@ -346,17 +360,23 @@ async function main() {
   if (!/يلتقط/.test(audioCapture.systemStatus)) {
     throw new Error('لم يتم إنشاء مسار صوت الكمبيوتر عبر الالتقاط: ' + audioCapture.systemStatus);
   }
+  if (parseFloat(audioCapture.systemLevel) <= 0) throw new Error('مسار صوت الكمبيوتر لم يلتقط إشارة صوتية فعلية.');
   record('التقاط صوت الكمبيوتر أثناء مشاركة الشاشة', true,
-    audioCapture.systemStatus + '، مستوى الإشارة ' + audioCapture.systemLevel);
+    audioCapture.systemStatus + '، مستوى الإشارة ' + audioCapture.systemLevel + '، مسار Windows الأصلي: ' + audioCapture.nativeSystemTrackCount);
 
   await cdp.evaluate('document.getElementById("analyzeRecentAudioButton").click()');
   const transcript = await waitUntil(async () => {
     const micText = await cdp.evaluate('document.getElementById("watchMicTranscript").textContent');
     return /hello|abu|humaid/i.test(micText) ? micText : null;
   }, 180000, 'تفريغ الصوت الملتقط من مسار الميكروفون', 1000);
-  record('فهم الصوت الملتقط من داخل شوف واسمع', true, transcript.slice(0, 120));
+  record('فهم صوت الميكروفون الملتقط من داخل شوف واسمع', true, transcript.slice(0, 120));
+  const systemTranscript = await waitUntil(async () => {
+    const text = await cdp.evaluate('document.getElementById("watchSystemTranscript").textContent');
+    return /hello|abu|humaid/i.test(text) ? text : null;
+  }, 180000, 'تفريغ صوت الكمبيوتر الملتقط', 1000);
+  record('فهم صوت الكمبيوتر الملتقط من داخل شوف واسمع', true, systemTranscript.slice(0, 120));
 
-  await cdp.evaluate('(async () => { document.getElementById("stopWatchButton").click(); const marker = document.getElementById("qa-screen-marker"); if (marker) marker.remove(); if (window.__qaMic?.context) await window.__qaMic.context.close(); if (window.__qaSystemContext) await window.__qaSystemContext.close(); })()');
+  await cdp.evaluate('(async () => { document.getElementById("stopWatchButton").click(); const marker = document.getElementById("qa-screen-marker"); if (marker) marker.remove(); if (window.__qaMic?.context) await window.__qaMic.context.close(); if (window.__qaSystem?.context) await window.__qaSystem.context.close(); })()');
   const audioChatExpression = '(async () => { const response = await window.abuHumaid.sendToModel({ messages: [{ role: "user", content: "Respond naturally to the spoken greeting in this audio." }], attachments: [{ name: "voice-message.wav", kind: "audio", dataBase64: ' + JSON.stringify(audioBase64) + ' }] }); return String(response.content || ""); })()';
   const audioChatAnswer = await cdp.evaluate(audioChatExpression);
   if (!/hello|abu|humaid|أهلاً|اهلا|أبو حميد/i.test(audioChatAnswer)) throw new Error('فشل اختبار الرسائل الصوتية في المحادثة: ' + audioChatAnswer);
